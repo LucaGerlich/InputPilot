@@ -3,7 +3,7 @@ import SwiftUI
 /// The menu bar menu, task first: which keyboard is in use and what it maps
 /// to, then switching controls. Hardware details live under Diagnostics.
 struct MenuBarMenuView: View {
-    let updaterService: UpdaterService
+    @ObservedObject var updaterService: UpdaterService
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.openWindow) private var openWindow
@@ -50,7 +50,10 @@ struct MenuBarMenuView: View {
         Button {
             updaterService.checkForUpdates()
         } label: {
-            Label("Check for Updates…", systemImage: "arrow.triangle.2.circlepath")
+            Label(
+                updaterService.pendingUpdateVersion.map { "Update to \($0)…" } ?? "Check for Updates…",
+                systemImage: "arrow.triangle.2.circlepath"
+            )
         }
 
         Menu("Diagnostics") {
