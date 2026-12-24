@@ -2,7 +2,7 @@
 
 All notable changes to InputPilot are documented here. This project follows [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [1.2.0] — 2026-12-24
 
 ### Added
 
@@ -93,7 +93,7 @@ Issues found in the pre-release audit and fixed before shipping:
 
 - Signed with a Developer ID certificate and notarized by Apple; both the app and the DMG carry a stapled notarization ticket, so first launch works offline.
 
-[Unreleased]: https://github.com/LucaGerlich/InputPilot/compare/v1.1.0...main
+[1.2.0]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.2.0
 [1.1.0]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.1.0
 [1.0.1]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.0.1
 [1.0.0]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.0.0
