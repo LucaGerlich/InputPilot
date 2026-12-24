@@ -7,14 +7,7 @@ import Testing
 struct AppStateFailurePathTests {
     @Test
     func deniedPermissionAtLaunchSurfacesWarningAndDoesNotStartMonitor() throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let permissionService = MockPermissionService(accessType: kIOHIDAccessTypeDenied)
         let keyboardMonitor = MockHIDKeyboardMonitor()
@@ -37,14 +30,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func permissionRevocationMidSessionClearsActiveDevice() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -86,14 +72,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func hidStartFailureSurfacesErrorWhenPermissionGranted() throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let keyboardMonitor = MockHIDKeyboardMonitor()
         keyboardMonitor.startResult = false
@@ -115,14 +94,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func repeatedMonitorStartFailureIsLoggedOnce() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let keyboardMonitor = MockHIDKeyboardMonitor()
         keyboardMonitor.startResult = false
@@ -163,14 +135,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func selectInputSourceFailureRecordsErrorWithoutArmingCooldown() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -216,14 +181,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func modifierOnlyKeyDoesNotTriggerSwitchByDefault() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -249,6 +207,7 @@ struct AppStateFailurePathTests {
         await waitFor {
             appState.activeKeyboardDevice != nil
         }
+        await settle()
 
         // Device display updates, but no switch happens for a lone modifier press.
         #expect(appState.activeKeyboardDevice == device)
@@ -265,14 +224,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func modifierOnlyKeyTriggersSwitchWhenOptedIn() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -306,14 +258,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func externallyChangedInputSourceDoesNotSuppressSwitch() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -362,14 +307,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func remapWhileDeviceActiveTriggersExactlyOneSwitch() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -409,22 +347,13 @@ struct AppStateFailurePathTests {
         // Re-applying the same mapping while already on that source is a no-op.
         clock.advance(by: .seconds(2))
         appState.setMapping(for: deviceKey, inputSourceId: "com.apple.keylayout.German")
-        await waitFor(maxAttempts: 20) {
-            inputSourceService.selectCalls.count >= 3
-        }
+        await settle()
         #expect(inputSourceService.selectCalls.count == 2)
     }
 
     @Test
     func deviceRemovalClearsActiveDevice() async throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = usbKeyboard()
         let deviceKey = KeyboardDeviceKey(device: device)
@@ -464,14 +393,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func onboardingIsRequestedWhenPermissionIsMissing() throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let appState = AppState(
             permissionService: MockPermissionService(accessType: kIOHIDAccessTypeDenied),
@@ -488,14 +410,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func onboardingIsNotRequestedOnceMonitoringRuns() throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let appState = AppState(
             permissionService: MockPermissionService(accessType: kIOHIDAccessTypeGranted),
@@ -512,14 +427,7 @@ struct AppStateFailurePathTests {
 
     @Test
     func relaunchIsRequestedWhenGrantedButMonitorCannotStart() throws {
-        let suiteName = "AppStateFailurePathTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw FailurePathTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         // The state macOS leaves an app in right after the user grants access:
         // permission reads as granted, but HID still refuses until relaunch.
@@ -556,22 +464,4 @@ struct AppStateFailurePathTests {
             InputSourceInfo(id: "com.apple.keylayout.German", name: "German", isSelectable: true)
         ]
     }
-
-    private func waitFor(
-        maxAttempts: Int = 300,
-        condition: @escaping () -> Bool
-    ) async {
-        for _ in 0..<maxAttempts {
-            if condition() {
-                return
-            }
-
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-}
-
-private enum FailurePathTestError: Error {
-    case failedToCreateUserDefaultsSuite
 }

@@ -28,8 +28,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func defaultPolicyKeepsAManualChangeUntilTheKeyboardChanges() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
         #expect(harness.appState.manualChangePolicy == .keepUntilKeyboardChange)
@@ -57,8 +56,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func keepUntilSwitchBackHoldsAcrossKeyboardsUntilTheMappedSourceReturns() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock, policy: .keepUntilSwitchBack)
 
@@ -89,8 +87,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func revertPolicySwitchesBackOnTheNextKeyPress() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock, policy: .revertOnNextKeyPress)
 
@@ -108,8 +105,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func turnOffPolicyDisablesAutoSwitchAndSaysWhy() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock, policy: .turnOffAutoSwitch)
 
@@ -130,8 +126,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func undoSticksUnderTheDefaultPolicy() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
 
@@ -149,8 +144,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func changingAMappingEndsTheHoldAndAppliesAtOnce() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
 
@@ -171,8 +165,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func changingThePolicyDoesNotSwitchByItself() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
 
@@ -197,8 +190,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func aLoneModifierOnTheOtherKeyboardDoesNotEndTheHold() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
 
@@ -221,8 +213,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func policyPersistsAcrossLaunches() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
 
         makeHarness(defaults: defaults, clock: ImmediateClock())
             .appState.setManualChangePolicy(.revertOnNextKeyPress)
@@ -233,25 +224,24 @@ struct AppStateManualChangeTests {
 
     @Test
     func manualChangeInsideTheDebounceWindowAfterSwitchingKeyboardsIsKept() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let clock = GatedClock()
+        let defaults = MemoryDefaults()
+        let clock = ControlledClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
         harness.sources.currentInputSourceIdValue = us
 
         harness.monitor.emit(keychron)
-        await waitFor { clock.hasSleepers }
-        clock.releaseSleepers()
+        await waitFor { clock.pendingSleeperCount == 1 }
+        clock.advance(by: .milliseconds(400))
         await waitFor { harness.sources.selectCalls == [german] }
 
         // Move to the MacBook; its switch to U.S. is now waiting out the debounce...
-        clock.advance(by: 2)
+        clock.advance(by: .seconds(2))
         harness.monitor.emit(macBook)
-        await waitFor { clock.hasSleepers }
+        await waitFor { clock.pendingSleeperCount == 1 }
 
         // ...and the user presses ⌃Space for French before it fires.
         harness.sources.currentInputSourceIdValue = french
-        clock.releaseSleepers()
+        clock.advance(by: .milliseconds(400))
         await waitFor { harness.appState.manualHoldDescription != nil }
 
         #expect(harness.sources.selectCalls == [german])
@@ -259,8 +249,7 @@ struct AppStateManualChangeTests {
 
     @Test
     func aSwitchThatDoesNotTakeIsRetriedRatherThanTreatedAsManual() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let clock = ImmediateClock()
         let harness = makeHarness(defaults: defaults, clock: clock)
         harness.sources.selectTakesEffect = false
@@ -316,37 +305,4 @@ struct AppStateManualChangeTests {
 
         return Harness(appState: appState, monitor: monitor, sources: sources)
     }
-
-    private func makeDefaults() throws -> (UserDefaults, String) {
-        let suiteName = "AppStateManualChangeTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw ManualChangeTestError.failedToCreateUserDefaultsSuite
-        }
-
-        return (defaults, suiteName)
-    }
-
-    private func waitFor(
-        maxAttempts: Int = 300,
-        condition: @escaping () -> Bool
-    ) async {
-        for _ in 0..<maxAttempts {
-            if condition() {
-                return
-            }
-
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
-    /// For "nothing happens" checks: with an immediate clock the debounce has
-    /// long fired after 100 ms, so anything that would switch has switched.
-    private func settle() async {
-        await waitFor(maxAttempts: 20) { false }
-    }
-}
-
-private enum ManualChangeTestError: Error {
-    case failedToCreateUserDefaultsSuite
 }

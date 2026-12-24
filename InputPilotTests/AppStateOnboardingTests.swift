@@ -11,8 +11,7 @@ struct AppStateOnboardingTests {
 
     @Test
     func firstRunRequestsPermissionAndOnboardingLastsUntilCompleted() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let permission = MockPermissionService(accessType: kIOHIDAccessTypeUnknown)
         let monitor = MockHIDKeyboardMonitor()
         let appState = makeAppState(defaults: defaults, permission: permission, monitor: monitor)
@@ -37,8 +36,7 @@ struct AppStateOnboardingTests {
 
     @Test
     func onboardingReturnsWhilePermissionIsMissingEvenAfterCompletion() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         defaults.set(true, forKey: "onboardingCompleted")
 
         let appState = makeAppState(
@@ -52,8 +50,7 @@ struct AppStateOnboardingTests {
 
     @Test
     func stringBooleansFromLaunchArgumentsAreRead() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let store = AppSettingsStore(defaults: defaults)
 
         // `-onboardingCompleted NO` arrives as the string "NO".
@@ -66,8 +63,7 @@ struct AppStateOnboardingTests {
 
     @Test
     func keyboardHeldByAnotherAppIsAPartialStartWhenPermissionWasAlreadyGranted() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let monitor = MockHIDKeyboardMonitor()
         monitor.exclusiveAccessMessage = exclusiveAccess
 
@@ -86,8 +82,7 @@ struct AppStateOnboardingTests {
 
     @Test
     func keyboardHeldByAnotherAppRightAfterAFreshGrantStillAsksForARelaunch() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let monitor = MockHIDKeyboardMonitor()
         monitor.exclusiveAccessMessage = exclusiveAccess
 
@@ -122,16 +117,4 @@ struct AppStateOnboardingTests {
         )
     }
 
-    private func makeDefaults() throws -> (UserDefaults, String) {
-        let suiteName = "AppStateOnboardingTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw OnboardingTestError.failedToCreateUserDefaultsSuite
-        }
-
-        return (defaults, suiteName)
-    }
-}
-
-private enum OnboardingTestError: Error {
-    case failedToCreateUserDefaultsSuite
 }

@@ -45,7 +45,9 @@ struct SwitchControllerTests {
 
         #expect(decisions.isEmpty)
 
-        await waitForSleepRegistration(on: clock)
+        // Each keyboard change restarts the debounce; the two cancelled ones
+        // still hold a sleeper on this clock.
+        await waitFor { clock.pendingSleeperCount == 3 }
         clock.advance(by: .milliseconds(400))
         await waitFor { decisions.count == 1 }
 
@@ -78,7 +80,7 @@ struct SwitchControllerTests {
             eventKind: .keyDown(isModifier: false),
             onSwitch: onSwitch
         )
-        await waitForSleepRegistration(on: clock)
+        await waitFor { clock.pendingSleeperCount == 1 }
         clock.advance(by: .milliseconds(400))
         await waitFor { decisions.count == 1 }
 
@@ -108,7 +110,7 @@ struct SwitchControllerTests {
             eventKind: .keyDown(isModifier: false),
             onSwitch: onSwitch
         )
-        await waitForSleepRegistration(on: clock)
+        await waitFor { clock.pendingSleeperCount == 1 }
         clock.advance(by: .milliseconds(400))
         await waitFor { decisions.count == 2 }
 
@@ -116,56 +118,5 @@ struct SwitchControllerTests {
         if decisions.count == 2 {
             #expect(decisions[1].0 == deviceB)
         }
-    }
-
-    private func waitFor(
-        maxAttempts: Int = 100,
-        condition: @escaping () -> Bool
-    ) async {
-        for _ in 0..<maxAttempts {
-            if condition() {
-                return
-            }
-
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
-    private func waitForSleepRegistration(on clock: ControlledClock, minimumSleepers: Int = 1) async {
-        await waitFor {
-            clock.pendingSleeperCount >= minimumSleepers
-        }
-    }
-}
-
-@MainActor
-private final class ControlledClock: ClockProviding {
-    var now = Date(timeIntervalSince1970: 0)
-    private var sleepers: [CheckedContinuation<Void, Error>] = []
-
-    var pendingSleeperCount: Int {
-        sleepers.count
-    }
-
-    func sleep(for duration: Duration) async throws {
-        _ = duration
-        try await withCheckedThrowingContinuation { continuation in
-            sleepers.append(continuation)
-        }
-    }
-
-    func advance(by duration: Duration) {
-        now = now.addingTimeInterval(Self.timeInterval(for: duration))
-        let pendingSleepers = sleepers
-        sleepers.removeAll()
-        pendingSleepers.forEach { $0.resume(returning: ()) }
-    }
-
-    private static func timeInterval(for duration: Duration) -> TimeInterval {
-        let components = duration.components
-        let seconds = Double(components.seconds)
-        let attoseconds = Double(components.attoseconds) / 1_000_000_000_000_000_000
-        return seconds + attoseconds
     }
 }

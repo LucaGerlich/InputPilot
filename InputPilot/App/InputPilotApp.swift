@@ -1,6 +1,30 @@
 import SwiftUI
 
 @main
+enum EntryPoint {
+    static func main() {
+#if DEBUG
+        // Unit tests run inside this app. Booting the real one there would
+        // start Sparkle and write into the installed app's settings.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            TestHostApp.main()
+            return
+        }
+#endif
+        InputPilotApp.main()
+    }
+}
+
+#if DEBUG
+private struct TestHostApp: App {
+    var body: some Scene {
+        Settings {
+            EmptyView()
+        }
+    }
+}
+#endif
+
 struct InputPilotApp: App {
     @StateObject private var appState = AppState()
     @StateObject private var loginItem = LoginItemController()

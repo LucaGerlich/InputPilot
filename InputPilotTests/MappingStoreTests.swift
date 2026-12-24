@@ -6,14 +6,7 @@ import Testing
 struct MappingStoreTests {
     @Test
     func codableRoundtripPersistsMappings() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreRoundtrip"
         let firstKey = KeyboardDeviceKey(vendorId: 1452, productId: 832, transport: "USB", locationId: 123)
@@ -32,14 +25,7 @@ struct MappingStoreTests {
 
     @Test
     func removeMappingDeletesEntry() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreRemove"
         let key = KeyboardDeviceKey(vendorId: 1452, productId: 832, transport: "USB", locationId: 123)
@@ -55,14 +41,7 @@ struct MappingStoreTests {
 
     @Test
     func validateMappingsReportsMissingOrDisabledSources() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreValidate"
         let validDevice = KeyboardDeviceKey(vendorId: 1452, productId: 832, transport: "USB", locationId: 123)
@@ -82,14 +61,7 @@ struct MappingStoreTests {
 
     @Test
     func perDeviceFallbackRoundtripPersistsWithoutMapping() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreFallbackRoundtrip"
         let deviceKey = KeyboardDeviceKey(vendorId: 1452, productId: 832, transport: "USB", locationId: 123)
@@ -106,14 +78,7 @@ struct MappingStoreTests {
 
     @Test
     func migrationRewritesLegacyPayloadToV2AndSetsFlag() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreLegacyMigration"
         let migrationKey = "mappingStoreLegacyMigrationFlag"
@@ -147,14 +112,7 @@ struct MappingStoreTests {
 
     @Test
     func migrationSkipsWhenFlagAlreadySet() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreLegacyMigrationSkip"
         let migrationKey = "mappingStoreLegacyMigrationSkipFlag"
@@ -188,14 +146,7 @@ struct MappingStoreTests {
 
     @Test
     func corruptPayloadYieldsEmptyMappingsAndPreservesBackup() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreCorrupt"
         let migrationKey = "mappingStoreCorruptFlag"
@@ -216,14 +167,7 @@ struct MappingStoreTests {
 
     @Test
     func corruptPayloadBackupSurvivesSubsequentSetMapping() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreCorruptOverwrite"
         let migrationKey = "mappingStoreCorruptOverwriteFlag"
@@ -246,14 +190,7 @@ struct MappingStoreTests {
 
     @Test
     func corruptPayloadDuringMigrationPreservesBackup() throws {
-        let suiteName = "MappingStoreTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw TestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storageKey = "mappingStoreCorruptMigration"
         let migrationKey = "mappingStoreCorruptMigrationFlag"
@@ -279,8 +216,4 @@ private struct LegacyFlatStoredMapping: Codable {
     let locationId: Int?
     let inputSourceId: String?
     let perDeviceFallbackInputSourceId: String?
-}
-
-private enum TestError: Error {
-    case failedToCreateUserDefaultsSuite
 }
