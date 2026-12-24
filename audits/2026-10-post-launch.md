@@ -5,7 +5,9 @@ Method: 5 parallel reviews (correctness/concurrency, security/privacy/claims, di
 
 Verification baseline: **build ✓ · 35 unit + 2 UI tests pass ✓ · stable over 100 runs and under CPU load ✓ · shipped DMG verified (sha256 = cask = release asset, Developer ID, notarized, stapled, EdDSA signature valid) ✓ · line coverage 48.9 % ✗**
 
-Previous audit: [pre-release-audit.md](pre-release-audit.md) (23 findings, all resolved before 1.0.0).
+Previous audit: [August 2026](2026-08-pre-release.md) (23 findings, all resolved before 1.0.0).
+
+> **Later status:** the [December 2026 audit](2026-12-audit.md) resolves M4 (second half), L4, L8, L9, L13 and most of R4, and tracks what is still open.
 
 ## Resolution status (2026-10-11)
 
@@ -67,11 +69,11 @@ Neither big open-source Mac list ([open-source-mac-os-apps](https://github.com/s
 - [ ] **R3 · Medium · Absent from the pages that already rank.**
   - Add InputPilot on AlternativeTo as an alternative to Keychange and autokbisw, and pay the $5 priority review. "Keychange Alternatives" is itself a ranking result for this niche.
   - Open PRs to both open-source Mac lists, in their input-source sections. InputPilot would be the first per-keyboard switcher in either.
-- [ ] **R4 · Medium · Repo metadata works against discovery.**
+- [x] **R4 · Medium · Repo metadata works against discovery.**
   - The homepage URL still points to the old `lucagerlich.github.io/InputPilot/` (redirect). Change it to `https://inputpilot.lucagerlich.dev`.
   - The description says "tracks what keyboard you use". For an app that asks for Input Monitoring, that reads like spyware, and it misses the phrase people search for. Proposed: *"Automatic keyboard layout switching for macOS: one input source per physical keyboard, switched as you type."*
   - Add the topics `input-method`, `keyboard-switcher`, `menubar-app` and `multilingual`.
-  - Upload a custom social-preview image (1280×640) rendered from the ASCII keyboard. `Scripts/generate-keyboard-art.py` already produces the art. Links shared on HN, Reddit or X currently show GitHub's generic card, and the site's `og:image` is the square icon with `twitter:card=summary`.
+  - *Open:* Upload a custom social-preview image (1280×640) rendered from the ASCII keyboard. `Scripts/generate-keyboard-art.py` already produces the art. Links shared on HN, Reddit or X currently show GitHub's generic card, and the site's `og:image` is the square icon with `twitter:card=summary`.
 - [x] **R5 · Medium · The README doesn't mention Homebrew.** Commit `c651524` ("docs: document Homebrew installation") sits unmerged on `docs/public-polish`. Homebrew users read the README, not the site.
 - [x] **R6 · Medium · Positioning ignores the main competitor.**
   - The site's "How is this different from…" FAQ names autokbisw, OctoKeys and Input Source Pro, but not Keychange. Keychange is the one a reader will actually compare against.
@@ -123,7 +125,7 @@ Neither big open-source Mac list ([open-source-mac-os-apps](https://github.com/s
   | `docs/index.html` FAQ ("German external keyboard…") | "the layout is right **the moment you start typing**" | The switch fires 400 ms after the first keypress, so the first character or two land in the old layout | "within half a second of the first key press" |
   | `CHANGELOG.md:29` | "over a signed appcast" | Only the enclosure is EdDSA-signed; the feed is not (see M2) | "every update archive is EdDSA-signed and verified before install" |
   | `SECURITY.md:24` | "…and Apple's notarization of the downloaded app" | Sparkle checks EdDSA plus the code signature, not notarization | "Sparkle verifies an EdDSA signature over the archive and that the new app is code-signed by the same Developer ID team. Each release is also notarized." |
-  | `docs/pre-release-audit.md:8` | "user-initiated update checks are now the app's only network activity" | Checks are automatic | Add a correction note |
+  | `audits/2026-08-pre-release.md:8` | "user-initiated update checks are now the app's only network activity" | Checks are automatic | Add a correction note |
 
   Wording cleanups (true, but easy to quote against you):
   - "never reads what you type" sits next to "the usage code is read": say "never **records** what you type".
@@ -193,12 +195,12 @@ Neither big open-source Mac list ([open-source-mac-os-apps](https://github.com/s
 - [x] **L1 · F6 is treated as a modifier.** `HIDKeyboardMonitor.swift:171` `usage == 0x3F`. On the HID keyboard page, `0x3F` is F6 (confirmed: `kHIDUsage_KeyboardF6`); `0x3F` is Fn only as a Carbon *virtual* keycode. The real Fn/Globe key is on Apple's vendor page and is already filtered out. Fix: delete the line.
 - [ ] **L2 · CJK switches can be recorded as done without taking effect.** This is a known macOS bug, documented by Kawa and macism. Reproduce it, then work around it or document it. *Medium confidence, not reproduced.*
 - [ ] **L3 · H2 is only partly fixed** (`MappingStore.swift:119-129, 176-178`). Corrupt data still loads as `[:]`, and the next write overwrites it. The user isn't told, and only the first corruption is backed up. The audit's "refuse blind overwrite" was never implemented.
-- [ ] **L4 · `IOHIDRequestAccess` blocks the main thread** until the prompt is answered (`PermissionService.swift:10`). Call it from a detached task.
+- [x] **L4 · `IOHIDRequestAccess` blocks the main thread** until the prompt is answered (`PermissionService.swift:10`). Call it from a detached task.
 - [x] **L5 · The Settings "Pause" toggle pauses for 365 days**, and the menu shows only "Paused until 14:32", with no date. Two on/off concepts overlap. Use one "Enabled" toggle.
 - [x] **L6 · Accessibility.** The menu bar image has no `accessibilityLabel`. Per-device pickers share identical labels. Decorative icons aren't hidden. The icon itself never changes when paused or when permission is missing, so `README.md:64` ("Check the menu bar icon: it shows…") only works if you read it as "open the menu". A status-tinted icon would make it literally true.
 - [x] **L7 · Jargon in user-facing strings.** Examples: "VID 1452 | PID 641 | Location 336592896", "kIOReturnNotPermitted", "missing/disabled", "Device Fallback (Advanced)".
-- [ ] **L8 · Swift 5 language mode.** With `SWIFT_STRICT_CONCURRENCY=complete` there are 3 warnings that become errors in Swift 6: `AppState.swift:141` (non-Sendable observer in a nonisolated deinit) and `HIDKeyboardMonitor.swift:95` (main-actor `stop()` called from deinit).
-- [ ] **L9 · Test hygiene.**
+- [x] **L8 · Swift 5 language mode.** With `SWIFT_STRICT_CONCURRENCY=complete` there are 3 warnings that become errors in Swift 6: `AppState.swift:141` (non-Sendable observer in a nonisolated deinit) and `HIDKeyboardMonitor.swift:95` (main-actor `stop()` called from deinit).
+- [x] **L9 · Test hygiene.**
   - The test host boots the real `AppState`, starts Sparkle and uses the real `com.lucagerlich.InputPilot` defaults domain.
   - The UI test asserts nothing.
   - `AppStateFailurePathTests.swift:33` compares a non-optional value to `nil`, so the assertion is always true.
@@ -211,14 +213,14 @@ Neither big open-source Mac list ([open-source-mac-os-apps](https://github.com/s
   - The team (`T5M4XW2T24`) is never asserted after export.
   - The DMG's signing identifier is `InputPilot-1`.
   - `:11` points to a "Parked section" of an `AUDIT.md` that doesn't exist.
-- [ ] **L13 · Sparkle 2.10.0 is available** (you ship 2.9.6). It has no security fixes; bump it at the next release.
+- [x] **L13 · Sparkle was behind.** *Updated in December to 2.11.1, which does contain security fixes; none of them affects InputPilot as shipped.*
 - [ ] **L14 · AppState.swift is 1,115 lines** (the limit is 800). Extract a pure `DeviceKeyResolver` (~130 lines, which also makes M1 testable), the permission and monitor lifecycle, and the display strings.
 - [ ] **L15 · Repo hygiene.**
   - Merged branches still exist: `origin/chore/appcast-1.0.0`, `origin/chore/homebrew-tap`, plus local ones.
   - `origin/dev` is the known stale V2.
   - `.claude/settings.local.json` is ignored only by the global gitignore.
   - The app has an unused `files.user-selected.read-only` entitlement.
-- [x] **L16 · `docs/pre-release-audit.md` is served publicly** and names the work account's team ID. Team IDs aren't secret, but this one links the personal project to the employer's account.
+- [x] **L16 · The pre-release audit was served on the website** and contained an unrelated signing team's ID. The ID was removed; in December both audits moved out of `docs/`.
 
 ## Verified good
 

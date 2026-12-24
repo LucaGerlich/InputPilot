@@ -2,6 +2,32 @@
 
 All notable changes to InputPilot are documented here. This project follows [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- **Ignore F1–F12**, on by default, in Settings → Switching. Apple keyboards report the brightness and volume keys as F-keys, so tapping volume on the MacBook could flip the layout while you typed on another keyboard. This reverses the 1.1.0 change that made F6 count as typing; turn the setting off to get it back.
+- **Updates you can see.** When InputPilot finds an update on its own, the menu bar icon changes and the menu offers "Update to …". The update window used to open behind other apps.
+- The menu bar icon turns into a warning triangle when Input Monitoring is missing or a relaunch is needed.
+- Opening InputPilot again while it runs opens Settings, for when macOS hides the menu bar icon.
+
+### Changed
+
+- **Two keyboards of the same model are now fully separate.** One without an input source of its own no longer borrows the other's; it uses its own fallback, then the global one.
+- Settings shows a running pause and lets you end it, and marks an input source that was removed as unavailable instead of showing "Not mapped" or "No fallback".
+- Sparkle is updated to 2.11.1.
+
+### Fixed
+
+- Of two identical keyboards, one that moved to another USB port stopped switching until it was moved back, and a second one could end up sharing the first one's row.
+- Moving to another keyboard within 1.5 seconds of the last switch could leave the wrong layout until you typed again. The switch now happens as soon as the pause between two switches is over.
+- "Keep it until I switch back myself" gave up as soon as the other keyboard was used, if you only had two layouts.
+- After Input Monitoring was granted, InputPilot kept using up system resources until it was relaunched.
+- Keyboards were not noticed while a menu, alert or save dialog of InputPilot was open.
+- The welcome window could freeze while macOS asked for the permission.
+- Setting the clock back stopped automatic switching.
+- Removed input sources are shown by name, identical keyboards keep their order in Settings, and outdated messages disappear.
+
 ## [1.1.0] — 2026-10-11
 
 ### Added
@@ -67,5 +93,7 @@ Issues found in the pre-release audit and fixed before shipping:
 
 - Signed with a Developer ID certificate and notarized by Apple; both the app and the DMG carry a stapled notarization ticket, so first launch works offline.
 
+[Unreleased]: https://github.com/LucaGerlich/InputPilot/compare/v1.1.0...main
+[1.1.0]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.1.0
 [1.0.1]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.0.1
 [1.0.0]: https://github.com/LucaGerlich/InputPilot/releases/tag/v1.0.0
