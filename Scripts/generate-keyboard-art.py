@@ -2,7 +2,9 @@
 
 Cells are sampled at the same 1:1.67 aspect the browser renders monospace at,
 so the board keeps its real proportions and legends get enough vertical
-resolution to stay readable.
+resolution to stay readable. Writes kbd3.json to the current folder.
+
+Needs Pillow (pip install pillow) and macOS's Arial Bold.
 """
 from PIL import Image, ImageDraw, ImageFont
 import json

@@ -4,7 +4,7 @@
     python3 Scripts/generate-og-card.py kbd3.json docs/og-card.png
 
 Draws the ISO keyboard as ASCII in the site's palette, so the card changes
-with the art instead of being redrawn by hand.
+with the art instead of being redrawn by hand. Needs Pillow.
 """
 import json
 import sys

@@ -48,6 +48,22 @@ struct KeyboardFingerprint: Codable, Hashable {
         return "\(vendorPart)-\(productPart)-\(transportPart)-\(isBuiltIn ? "builtin" : "external")-\(productNamePart)"
     }
 
+    var displayName: String {
+        if let productName, !productName.isEmpty {
+            return productName
+        }
+
+        if isBuiltIn {
+            return "Built-in keyboard"
+        }
+
+        guard vendorId != nil || productId != nil else {
+            return "Unknown keyboard"
+        }
+
+        return "Keyboard (vendor \(Self.hardwareIdLabel(vendorId)), product \(Self.hardwareIdLabel(productId)))"
+    }
+
     func matchesPrimary(of other: KeyboardFingerprint) -> Bool {
         guard hasHardwareIdentity, other.hasHardwareIdentity else {
             return false

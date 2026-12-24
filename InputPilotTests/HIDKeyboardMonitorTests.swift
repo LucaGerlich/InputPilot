@@ -19,4 +19,21 @@ struct HIDKeyboardMonitorTests {
     func regularKeysAreNotModifiers(usage: UInt32) {
         #expect(!HIDKeyboardMonitor.isModifierUsage(usage))
     }
+
+    // Apple keyboards report brightness and volume as F1-F12 at this level.
+    @Test(arguments: UInt32(kHIDUsage_KeyboardF1)...UInt32(kHIDUsage_KeyboardF12))
+    func functionKeysAreIgnoredOnlyWhenAskedTo(usage: UInt32) {
+        #expect(HIDKeyboardMonitor.isIgnored(usage, ignoringFunctionKeys: true))
+        #expect(!HIDKeyboardMonitor.isIgnored(usage, ignoringFunctionKeys: false))
+    }
+
+    @Test(arguments: [
+        UInt32(kHIDUsage_KeyboardF1) - 1,
+        UInt32(kHIDUsage_KeyboardF12) + 1,
+        UInt32(kHIDUsage_KeyboardA),
+        UInt32(kHIDUsage_KeyboardLeftShift)
+    ])
+    func otherKeysAreNeverIgnored(usage: UInt32) {
+        #expect(!HIDKeyboardMonitor.isIgnored(usage, ignoringFunctionKeys: true))
+    }
 }

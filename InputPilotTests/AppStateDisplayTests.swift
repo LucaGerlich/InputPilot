@@ -18,8 +18,7 @@ struct AppStateDisplayTests {
 
     @Test
     func menuOffersToMapTheActiveKeyboardToTheCurrentSource() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let (appState, monitor, _) = makeAppState(defaults: defaults)
 
         monitor.emit(keyboard)
@@ -38,8 +37,7 @@ struct AppStateDisplayTests {
 
     @Test
     func deviceDetailsUsePlainWordsAndShowALocationOnlyToTellTwinsApart() async throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let (appState, monitor, _) = makeAppState(defaults: defaults)
         let twin = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -60,9 +58,25 @@ struct AppStateDisplayTests {
     }
 
     @Test
+    func aKeyboardWithoutAnyIdHasOneNameEverywhere() async throws {
+        let (appState, monitor, _) = makeAppState(defaults: MemoryDefaults())
+
+        monitor.emit(ActiveKeyboardDevice(
+            vendorId: nil,
+            productId: nil,
+            productName: nil,
+            transport: nil,
+            locationId: nil
+        ))
+        await waitFor { appState.activeKeyboardTitle != nil }
+
+        #expect(appState.activeKeyboardTitle == "Unknown keyboard")
+        #expect(appState.activeKeyboardLine == "Typing on: Unknown keyboard")
+    }
+
+    @Test
     func statusLinesAvoidJargon() throws {
-        let (defaults, suiteName) = try makeDefaults()
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let defaults = MemoryDefaults()
         let (appState, _, _) = makeAppState(defaults: defaults, access: kIOHIDAccessTypeUnknown)
 
         #expect(appState.permissionLine == "Input Monitoring: not granted yet")
@@ -94,31 +108,4 @@ struct AppStateDisplayTests {
         )
         return (appState, monitor, sources)
     }
-
-    private func makeDefaults() throws -> (UserDefaults, String) {
-        let suiteName = "AppStateDisplayTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw DisplayTestError.failedToCreateUserDefaultsSuite
-        }
-
-        return (defaults, suiteName)
-    }
-
-    private func waitFor(
-        maxAttempts: Int = 300,
-        condition: @escaping () -> Bool
-    ) async {
-        for _ in 0..<maxAttempts {
-            if condition() {
-                return
-            }
-
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-}
-
-private enum DisplayTestError: Error {
-    case failedToCreateUserDefaultsSuite
 }

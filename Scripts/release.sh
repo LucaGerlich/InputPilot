@@ -22,6 +22,7 @@
 #   3. Sparkle EdDSA keys in the login keychain (generate_keys); the public
 #      key is SUPublicEDKey in Config/AppInfo.plist. Back the private key up
 #      with `generate_keys -x <file>`: every future appcast needs it.
+#   4. GitHub CLI (`gh`), logged in with access to this repository.
 
 set -euo pipefail
 
@@ -50,8 +51,8 @@ fail() {
 
 cd "$REPO_ROOT"
 
-# Everything that can stop a release is checked before anything is built, so
-# a failure never leaves half a release behind.
+# Everything that can be checked up front is checked before anything is built.
+# A later failure leaves only dist/<version> behind.
 echo "==> Preflight"
 [[ -z "$(git status --porcelain)" ]] || fail "working tree is not clean. Release only from a clean, committed state."
 
@@ -63,6 +64,9 @@ git fetch --quiet origin main --tags
 
 git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null && fail "tag v$VERSION already exists locally."
 [[ -z "$(git ls-remote --tags origin "refs/tags/v$VERSION")" ]] || fail "tag v$VERSION already exists on origin."
+# Without this, a missing or logged-out gh would read as "no such release".
+gh release list --limit 1 >/dev/null 2>&1 \
+    || fail "gh is missing, not logged in, or cannot read this repository's releases."
 if gh release view "v$VERSION" >/dev/null 2>&1; then
     fail "GitHub release v$VERSION already exists."
 fi
@@ -186,14 +190,14 @@ else
 fi
 "$SPARKLE_BIN/generate_appcast" --download-url-prefix "$DOWNLOAD_PREFIX" --maximum-deltas 0 \
     --embed-release-notes "$FEED_DIR"
-cp "$FEED_DIR/appcast.xml" appcast.xml
+FEED="$FEED_DIR/appcast.xml"
 
 # generate_appcast only warns when it cannot sign (key missing, Keychain
 # prompt denied) and writes an unsigned feed - which 1.1.0+ clients reject.
 echo "==> Verifying the appcast and update signatures"
-"$SPARKLE_BIN/sign_update" --verify appcast.xml || fail "appcast.xml is not validly signed. Do not publish it."
+"$SPARKLE_BIN/sign_update" --verify "$FEED" || fail "appcast.xml is not validly signed. Do not publish it."
 
-ENCLOSURE_SIGNATURE="$(/usr/bin/python3 -I - appcast.xml "$VERSION" <<'PY'
+ENCLOSURE_SIGNATURE="$(/usr/bin/python3 -I - "$FEED" "$VERSION" <<'PY'
 import sys
 # Parses the appcast generate_appcast just wrote on this machine - not
 # untrusted input - so the stdlib parser is fine here.
@@ -211,6 +215,9 @@ PY
 [[ -n "$ENCLOSURE_SIGNATURE" ]] || fail "appcast.xml has no item with an EdDSA signature for $VERSION."
 "$SPARKLE_BIN/sign_update" --verify "$DMG" "$ENCLOSURE_SIGNATURE" \
     || fail "$DMG does not match its signature in appcast.xml. Do not publish either."
+
+# Only a feed that passed every check replaces the published one.
+cp "$FEED" appcast.xml
 
 DMG_SHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
 

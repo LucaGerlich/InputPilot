@@ -7,14 +7,7 @@ import Testing
 struct AppStateAutoSwitchTests {
     @Test
     func autoSwitchesWhenActiveDeviceChangesAndMappingExists() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -25,6 +18,7 @@ struct AppStateAutoSwitchTests {
         )
         let deviceKey = KeyboardDeviceKey(device: device)
 
+        let clock = ImmediateClock()
         let permissionService = MockPermissionService(accessType: kIOHIDAccessTypeGranted)
         let keyboardMonitor = MockHIDKeyboardMonitor()
         let inputSourceService = MockInputSourceService()
@@ -43,7 +37,7 @@ struct AppStateAutoSwitchTests {
             inputSourceService: inputSourceService,
             mappingStore: mappingStore,
             appSettingsStore: AppSettingsStore(defaults: defaults),
-            clock: ImmediateClock()
+            clock: clock
         )
 
         keyboardMonitor.emit(device)
@@ -51,23 +45,16 @@ struct AppStateAutoSwitchTests {
             !inputSourceService.selectCalls.isEmpty
         }
 
+        #expect(clock.sleptDurations == [.milliseconds(400)])
         #expect(inputSourceService.selectCalls == ["com.apple.keylayout.US"])
         #expect(appState.activeKeyboardDevice == device)
         #expect(appState.lastAction?.fromInputSourceId == "com.apple.keylayout.German")
         #expect(appState.lastAction?.toInputSourceId == "com.apple.keylayout.US")
-        #expect(appState.previousInputSourceIdBeforeLastSwitch == "com.apple.keylayout.German")
     }
 
     @Test
     func undoSelectsPreviousInputSource() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -112,19 +99,12 @@ struct AppStateAutoSwitchTests {
         ])
         #expect(appState.currentInputSourceId == "com.apple.keylayout.German")
         #expect(appState.lastAction == nil)
-        #expect(appState.previousInputSourceIdBeforeLastSwitch == nil)
+        #expect(!appState.canUndoLastSwitch)
     }
 
     @Test
     func doesNotAutoSwitchWhenPaused() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -161,6 +141,7 @@ struct AppStateAutoSwitchTests {
         await waitFor {
             appState.activeKeyboardDevice != nil
         }
+        await settle()
 
         #expect(appState.isAutoSwitchActive == false)
         #expect(inputSourceService.selectCalls.isEmpty)
@@ -168,14 +149,7 @@ struct AppStateAutoSwitchTests {
 
     @Test
     func resumeReEnablesAutoSwitch() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -220,14 +194,7 @@ struct AppStateAutoSwitchTests {
 
     @Test
     func doesNotAutoSwitchWithoutMapping() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -259,20 +226,14 @@ struct AppStateAutoSwitchTests {
         await waitFor {
             appState.activeKeyboardDevice != nil
         }
+        await settle()
 
         #expect(inputSourceService.selectCalls.isEmpty)
     }
 
     @Test
     func invalidMappingUsesPerDeviceFallback() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -316,14 +277,7 @@ struct AppStateAutoSwitchTests {
 
     @Test
     func invalidFallbackLeadsToNoSwitch() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let device = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -361,20 +315,14 @@ struct AppStateAutoSwitchTests {
         await waitFor {
             appState.activeKeyboardDevice != nil
         }
+        await settle()
 
         #expect(inputSourceService.selectCalls.isEmpty)
     }
 
     @Test
     func detectsConflictsOnLaunchAndRefresh() throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let conflictedDevice = KeyboardDeviceKey(vendorId: 1452, productId: 832, transport: "USB", locationId: 123)
         let mappedSource = "com.apple.keylayout.German"
@@ -385,10 +333,7 @@ struct AppStateAutoSwitchTests {
         inputSourceService.enabledSources = [
             InputSourceInfo(id: "com.apple.keylayout.US", name: "U.S.", isSelectable: true)
         ]
-        inputSourceService.allSources = [
-            InputSourceInfo(id: "com.apple.keylayout.US", name: "U.S.", isSelectable: true),
-            InputSourceInfo(id: mappedSource, name: "German", isSelectable: true)
-        ]
+        inputSourceService.disabledSourceNames = [mappedSource: "German"]
         inputSourceService.currentInputSourceIdValue = "com.apple.keylayout.US"
 
         let mappingStore = MockMappingStore()
@@ -406,6 +351,7 @@ struct AppStateAutoSwitchTests {
         #expect(appState.mappingConflicts.count == 1)
         #expect(appState.mappingConflicts.first?.deviceKey == conflictedDevice)
         #expect(appState.mappingConflicts.first?.mappedSourceId == mappedSource)
+        #expect(appState.inputSourceName(for: mappedSource) == "German")
 
         inputSourceService.enabledSources.append(
             InputSourceInfo(id: mappedSource, name: "German", isSelectable: true)
@@ -417,14 +363,7 @@ struct AppStateAutoSwitchTests {
 
     @Test
     func autoSwitchUsesPrimaryFingerprintWhenLocationChanges() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let storedDeviceKey = KeyboardDeviceKey(
             vendorId: 1452,
@@ -473,14 +412,7 @@ struct AppStateAutoSwitchTests {
 
     @Test
     func autoSwitchUsesLocationTieBreakerForDuplicatePrimaryFingerprints() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let firstDeviceKey = KeyboardDeviceKey(
             vendorId: 5000,
@@ -537,14 +469,7 @@ struct AppStateAutoSwitchTests {
 
     @Test
     func twoKeyboardsOfTheSameModelAreMappedSeparately() async throws {
-        let suiteName = "AppStateAutoSwitchTests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suiteName) else {
-            throw AppStateTestError.failedToCreateUserDefaultsSuite
-        }
-
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-        }
+        let defaults = MemoryDefaults()
 
         let usKeyboard = ActiveKeyboardDevice(
             vendorId: 1452,
@@ -587,12 +512,12 @@ struct AppStateAutoSwitchTests {
         await waitFor { appState.knownDeviceKeys.count == 2 }
         #expect(appState.knownDeviceKeys.count == 2)
 
-        // Until it has its own mapping, the second keyboard inherits the first's.
         appState.setMapping(for: KeyboardDeviceKey(device: usKeyboard), inputSourceId: "com.apple.keylayout.US")
-        keyboardMonitor.emit(germanKeyboard)
+        keyboardMonitor.emit(usKeyboard)
         await waitFor { inputSourceService.selectCalls.count == 1 }
-        #expect(inputSourceService.selectCalls == ["com.apple.keylayout.US"])
 
+        keyboardMonitor.emit(germanKeyboard)
+        await waitFor { appState.activeKeyboardDevice == germanKeyboard }
         clock.advance(by: .seconds(2))
         appState.setMapping(for: KeyboardDeviceKey(device: germanKeyboard), inputSourceId: "com.apple.keylayout.German")
         await waitFor { inputSourceService.selectCalls.count == 2 }
@@ -607,22 +532,4 @@ struct AppStateAutoSwitchTests {
             "com.apple.keylayout.US"
         ])
     }
-
-    private func waitFor(
-        maxAttempts: Int = 300,
-        condition: @escaping () -> Bool
-    ) async {
-        for _ in 0..<maxAttempts {
-            if condition() {
-                return
-            }
-
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-}
-
-private enum AppStateTestError: Error {
-    case failedToCreateUserDefaultsSuite
 }

@@ -9,24 +9,25 @@ To decide which input source to activate, InputPilot needs to know **which keybo
 - the device that sent it (vendor ID, product ID, transport, product name, location)
 - whether the key was a modifier
 
-Nothing else leaves that callback. The key's usage code is read inside it, solely to decide whether the key was a modifier. It exists only as a local constant within the callback and is gone when the callback returns — it is never kept in a property, stored, logged or transmitted, and no character or typed text is derived from it anywhere in the app.
+Nothing else leaves that callback. The key's usage code is read inside it, solely to decide whether the key was a modifier and, while **Ignore F1–F12** is on, to drop those twelve keys. It exists only as a local constant within the callback and is gone when the callback returns — it is never kept in a property, stored, logged or transmitted, and no character or typed text is derived from it anywhere in the app.
+
+While a password field is active, or an app has turned on Secure Keyboard Entry, macOS keeps key presses from InputPilot altogether.
 
 ## What InputPilot stores
 
 Settings and keyboard mappings live in `UserDefaults` (`com.lucagerlich.InputPilot`):
 
 - for each keyboard you have mapped or given a fallback: its identifiers (vendor ID, product ID, transport, product name, location) and the input source mapped to it
-- your fallbacks, the auto-switch, modifier-only and manual-change settings, the pause timestamp, and whether the first run is finished
-- a schema migration flag
+- your fallbacks, the auto-switch, modifier-only, F-key and manual-change settings, the pause timestamp, and whether the first run is finished
 - only if stored mappings ever fail to decode: a `.corrupted` backup of that data, so it is not lost
 
-Sparkle keeps its own bookkeeping in the same place: when it last checked for updates, whether the app has launched before, and a random number it uses for staged rollouts. Open at login, if you turn it on, is registered with macOS itself, not stored by InputPilot. No key or typing data is stored anywhere.
+Sparkle keeps its own bookkeeping in the same place: when it last checked for updates, whether to check for and install them automatically, a version you chose to skip, whether the app has launched before, and a random number it uses for staged rollouts. Its downloads and web cache are in `~/Library/Caches` and `~/Library/HTTPStorages`. macOS itself saves the positions of the windows and the menu bar icon with the settings. Open at login, if you turn it on, is registered with macOS itself, not stored by InputPilot. Versions up to 1.1.0 also left a migration flag there, which nothing reads any more. No key or typing data is stored anywhere.
 
-The debug log is an in-memory ring buffer of at most 200 entries, holding device identifiers, permission state, input source names, and errors. It is never written to disk unless you explicitly export it, and only reaches the clipboard if you copy it. As each entry is recorded, a filter replaces any occurrence of `keycode`, `typedtext`, `characters`, `appcontents` and `keystroke` with `[redacted]`. That filter is a tripwire, not the guarantee — the guarantee is that no code path sends key data to the log in the first place.
+The debug log is an in-memory ring buffer of at most 200 entries, holding device names and identifiers, permission state, input source names, and errors. A keyboard's name can contain your own if you renamed it that way. It is never written to disk unless you explicitly export it, and only reaches the clipboard if you copy it. As each entry is recorded, a filter replaces any occurrence of `keycode`, `typedtext`, `characters`, `appcontents` and `keystroke` with `[redacted]`. That filter is a tripwire, not the guarantee — the guarantee is that no code path sends key data to the log in the first place.
 
 ## What leaves your Mac
 
-Update checks against the appcast at `raw.githubusercontent.com` — automatically about once a day, and whenever you choose Check for Updates — and the download itself when you accept an update. Each check is an ordinary HTTPS request, so GitHub sees your IP address and a user agent naming the app and Sparkle versions. Nothing else is sent. There is no telemetry, no analytics, and no crash reporter.
+Update checks against the appcast at `raw.githubusercontent.com` — automatically about once a day, and whenever you choose Check for Updates — and the download itself when you accept an update. Each check is an ordinary HTTPS request, so GitHub sees your IP address, a user agent naming the app and Sparkle versions, and the standard headers macOS adds to every request, including your preferred language. Nothing about your keyboards or typing is sent. There is no telemetry, no analytics, and no crash reporter.
 
 Sparkle verifies every update before installing it: an EdDSA signature over the downloaded archive, checked against the public key built into the app, and a check that the new app carries a valid code signature. Each release is also notarized by Apple.
 

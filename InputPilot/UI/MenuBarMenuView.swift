@@ -3,16 +3,10 @@ import SwiftUI
 /// The menu bar menu, task first: which keyboard is in use and what it maps
 /// to, then switching controls. Hardware details live under Diagnostics.
 struct MenuBarMenuView: View {
-    let updaterService: UpdaterService
+    @ObservedObject var updaterService: UpdaterService
 
     @EnvironmentObject private var appState: AppState
     @Environment(\.openWindow) private var openWindow
-    private static let timeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }()
 
     var body: some View {
         if !appState.isInputMonitoringGranted {
@@ -50,7 +44,10 @@ struct MenuBarMenuView: View {
         Button {
             updaterService.checkForUpdates()
         } label: {
-            Label("Check for Updates…", systemImage: "arrow.triangle.2.circlepath")
+            Label(
+                updaterService.pendingUpdateVersion.map { "Update to \($0)…" } ?? "Check for Updates…",
+                systemImage: "arrow.triangle.2.circlepath"
+            )
         }
 
         Menu("Diagnostics") {
@@ -108,7 +105,7 @@ struct MenuBarMenuView: View {
             Text("Keyboard detection isn't running")
             relaunchButton
         } else if appState.monitorHasPartialAccess {
-            Text("A keyboard is held by another app – see Settings")
+            Text("Another app held a keyboard at launch – see Settings")
             relaunchButton
         }
     }
@@ -147,7 +144,7 @@ struct MenuBarMenuView: View {
 
         if appState.canUndoLastSwitch, let lastAction = appState.lastAction {
             let target = appState.inputSourceName(for: lastAction.toInputSourceId)
-            let time = Self.timeFormatter.string(from: lastAction.timestamp)
+            let time = lastAction.timestamp.formatted(date: .omitted, time: .shortened)
             Button("Undo Switch to \(target) (\(lastAction.deviceDisplayName), \(time))") {
                 appState.undoLastSwitch()
             }
@@ -179,23 +176,6 @@ struct MenuBarMenuView: View {
         Button("Open Debug Log…") {
             open("debug-log")
         }
-
-#if DEBUG
-        Divider()
-
-        ForEach(appState.enabledInputSources) { source in
-            Button {
-                appState.selectInputSource(source.id)
-            } label: {
-                if source.id == appState.currentInputSourceId {
-                    Label(source.name, systemImage: "checkmark")
-                } else {
-                    Text(source.name)
-                }
-            }
-            .disabled(!source.isSelectable)
-        }
-#endif
     }
 
     private var relaunchButton: some View {

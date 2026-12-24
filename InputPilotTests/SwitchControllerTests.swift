@@ -45,7 +45,9 @@ struct SwitchControllerTests {
 
         #expect(decisions.isEmpty)
 
-        await waitForSleepRegistration(on: clock)
+        // Each keyboard change restarts the debounce; the two cancelled ones
+        // still hold a sleeper on this clock.
+        await waitFor { clock.pendingSleeperCount == 3 }
         clock.advance(by: .milliseconds(400))
         await waitFor { decisions.count == 1 }
 
@@ -57,115 +59,65 @@ struct SwitchControllerTests {
     }
 
     @Test
-    func cooldownPreventsFlipFlopUntilExpired() async {
+    func aSwitchInsideTheCooldownWaitsForItsEnd() async {
         let clock = ControlledClock()
-        let controller = SwitchController(clock: clock, debounceMilliseconds: 400, cooldownMilliseconds: 1500)
+        let controller = SwitchController(clock: clock)
+        var switches: [KeyboardDeviceKey] = []
 
-        let deviceA = KeyboardDeviceKey(vendorId: 1, productId: 1, transport: "USB", locationId: 10)
-        let deviceB = KeyboardDeviceKey(vendorId: 2, productId: 2, transport: "USB", locationId: 20)
+        press(deviceA, on: controller) { switches.append($0) }
+        await waitFor { clock.pendingSleeperCount == 1 }
+        clock.advance(by: .milliseconds(400))
+        await waitFor { switches == [deviceA] }
 
-        var decisions: [(KeyboardDeviceKey, String, KeyboardEventKind)] = []
-        let onSwitch: SwitchController.SwitchDecisionHandler = { device, targetInputSourceId, trigger in
-            decisions.append((device, targetInputSourceId, trigger))
-            return true
-        }
+        // One key on the other keyboard, 500 ms into the 1.5 s cooldown.
+        clock.advance(by: .milliseconds(500))
+        press(deviceB, on: controller) { switches.append($0) }
+        await waitFor { clock.pendingSleeperCount == 1 }
+        clock.advance(by: .milliseconds(999))
+        await settle()
+        #expect(switches == [deviceA])
 
+        clock.advance(by: .milliseconds(1))
+        await waitFor { switches == [deviceA, deviceB] }
+        #expect(clock.requestedDurations == [.milliseconds(400), .milliseconds(1000)])
+    }
+
+    @Test
+    func settingTheClockBackDelaysASwitchByOneCooldownAtMost() async {
+        let clock = ControlledClock()
+        let controller = SwitchController(clock: clock)
+        var switches: [KeyboardDeviceKey] = []
+
+        press(deviceA, on: controller) { switches.append($0) }
+        await waitFor { clock.pendingSleeperCount == 1 }
+        clock.advance(by: .milliseconds(400))
+        await waitFor { switches == [deviceA] }
+
+        clock.advance(by: .seconds(60))
+        clock.now -= 3600
+        press(deviceB, on: controller) { switches.append($0) }
+        await waitFor { clock.pendingSleeperCount == 1 }
+        clock.advance(by: .milliseconds(1500))
+        await waitFor { switches == [deviceA, deviceB] }
+    }
+
+    private let deviceA = KeyboardDeviceKey(vendorId: 1, productId: 1, transport: "USB", locationId: 10)
+    private let deviceB = KeyboardDeviceKey(vendorId: 2, productId: 2, transport: "USB", locationId: 20)
+
+    private func press(
+        _ device: KeyboardDeviceKey,
+        on controller: SwitchController,
+        onSwitch: @escaping (KeyboardDeviceKey) -> Void
+    ) {
         controller.evaluateSwitch(
-            device: deviceA,
-            currentSource: "com.apple.keylayout.German",
+            device: device,
+            currentSource: "com.apple.keylayout.French",
             mapping: "com.apple.keylayout.US",
             isAutoSwitchActive: true,
-            eventKind: .keyDown(isModifier: false),
-            onSwitch: onSwitch
-        )
-        await waitForSleepRegistration(on: clock)
-        clock.advance(by: .milliseconds(400))
-        await waitFor { decisions.count == 1 }
-
-        controller.evaluateSwitch(
-            device: deviceB,
-            currentSource: "com.apple.keylayout.US",
-            mapping: "com.apple.keylayout.German",
-            isAutoSwitchActive: true,
-            eventKind: .keyDown(isModifier: false),
-            onSwitch: onSwitch
-        )
-        // In cooldown the controller early-returns without scheduling a debounce
-        // sleeper, so there is nothing to wait for beyond a scheduler hop.
-        await Task.yield()
-        clock.advance(by: .milliseconds(400))
-        await Task.yield()
-
-        #expect(decisions.count == 1)
-
-        clock.advance(by: .milliseconds(1500))
-
-        controller.evaluateSwitch(
-            device: deviceB,
-            currentSource: "com.apple.keylayout.US",
-            mapping: "com.apple.keylayout.German",
-            isAutoSwitchActive: true,
-            eventKind: .keyDown(isModifier: false),
-            onSwitch: onSwitch
-        )
-        await waitForSleepRegistration(on: clock)
-        clock.advance(by: .milliseconds(400))
-        await waitFor { decisions.count == 2 }
-
-        #expect(decisions.count == 2)
-        if decisions.count == 2 {
-            #expect(decisions[1].0 == deviceB)
+            eventKind: .keyDown(isModifier: false)
+        ) { device, _, _ in
+            onSwitch(device)
+            return true
         }
-    }
-
-    private func waitFor(
-        maxAttempts: Int = 100,
-        condition: @escaping () -> Bool
-    ) async {
-        for _ in 0..<maxAttempts {
-            if condition() {
-                return
-            }
-
-            await Task.yield()
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-    }
-
-    private func waitForSleepRegistration(on clock: ControlledClock, minimumSleepers: Int = 1) async {
-        await waitFor {
-            clock.pendingSleeperCount >= minimumSleepers
-        }
-    }
-}
-
-@MainActor
-private final class ControlledClock: ClockProviding {
-    var now = Date(timeIntervalSince1970: 0)
-    private var sleepers: [CheckedContinuation<Void, Error>] = []
-
-    var pendingSleeperCount: Int {
-        sleepers.count
-    }
-
-    func sleep(for duration: Duration) async throws {
-        _ = duration
-        try await withCheckedThrowingContinuation { continuation in
-            sleepers.append(continuation)
-        }
-    }
-
-    func advance(by duration: Duration) {
-        now = now.addingTimeInterval(Self.timeInterval(for: duration))
-        let pendingSleepers = sleepers
-        sleepers.removeAll()
-        pendingSleepers.forEach { $0.resume(returning: ()) }
-    }
-
-    private static func timeInterval(for duration: Duration) -> TimeInterval {
-        let components = duration.components
-        let seconds = Double(components.seconds)
-        let attoseconds = Double(components.attoseconds) / 1_000_000_000_000_000_000
-        return seconds + attoseconds
     }
 }

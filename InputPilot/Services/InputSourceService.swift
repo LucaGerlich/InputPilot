@@ -16,8 +16,11 @@ final class InputSourceService: InputSourceServicing {
         return makeInputSourceInfos(from: inputSources(matching: filter))
     }
 
-    func listAllInputSources() -> [InputSourceInfo] {
-        makeInputSourceInfos(from: inputSources(matching: nil))
+    func installedInputSourceName(id: String) -> String? {
+        let filter: [String: Any] = [
+            kTISPropertyInputSourceID as String: id
+        ]
+        return makeInputSourceInfos(from: inputSources(matching: filter, includeAllInstalled: true)).first?.name
     }
 
     func existsEnabledInputSource(id: String) -> Bool {
@@ -88,8 +91,8 @@ final class InputSourceService: InputSourceServicing {
         stringProperty(for: source, key: kTISPropertyInputSourceCategory) == (kTISCategoryKeyboardInputSource as String)
     }
 
-    private func inputSources(matching filter: [String: Any]?) -> [TISInputSource] {
-        guard let unmanagedList = TISCreateInputSourceList(filter as CFDictionary?, false) else {
+    private func inputSources(matching filter: [String: Any], includeAllInstalled: Bool = false) -> [TISInputSource] {
+        guard let unmanagedList = TISCreateInputSourceList(filter as CFDictionary, includeAllInstalled) else {
             return []
         }
 

@@ -12,7 +12,6 @@
 <meta name="theme-color" content="#08090B">
 <link rel="icon" type="image/png" sizes="512x512" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="preconnect" href="https://api.github.com">
 <meta property="og:site_name" content="InputPilot">
 <meta property="og:title" content="InputPilot — automatic keyboard layout switching for macOS">
 <meta property="og:description" content="Type on your German external keyboard, get German. Type on the MacBook, get U.S. InputPilot switches the macOS input source per keyboard, automatically.">
@@ -31,7 +30,7 @@
 	:root {
 		--bg:#08090B; --panel:#0D0F13; --panel-2:#101317;
 		--line:#1B2029; --line-2:#262C36;
-		--fg:#D6DAE1; --dim:#727A86; --faint:#4A515C;
+		--fg:#D6DAE1; --dim:#838B98; --faint:#7C8592;
 		--orange:#FF6B2C; --blue:#5B6CFF; --green:#3FB950;
 	}
 	* { box-sizing:border-box; }
@@ -59,7 +58,11 @@
 		border-radius:6px; font-size:.85rem; display:inline-block;
 	}
 	.ghost:hover { border-color:var(--dim); text-decoration:none; }
-	@media (max-width:760px){ .top nav { display:none; } }
+	@media (max-width:760px){
+		.top .wrap { flex-wrap:wrap; height:auto; padding-block:.6rem; gap:.5rem 1.5rem; }
+		.top nav { order:3; width:100%; margin:0; }
+		section { scroll-margin-top:6rem; }
+	}
 
 	/* ---- hero ---- */
 	.hero { padding:3.5rem 0 4rem; text-align:center; }
@@ -96,7 +99,7 @@
 	.layout-state b { font-weight:400; color:var(--faint); transition:color .25s ease; }
 	.layout-state b.on { color:var(--blue); }
 	.legend-row { display:flex; justify-content:center; gap:1.5rem; flex-wrap:wrap; color:var(--dim); font-size:.78rem; padding:0 1rem 1.4rem; }
-	.legend-row span b { color:var(--orange); font-weight:400; }
+	.legend-row span:not(.layout-state) b { color:var(--orange); font-weight:400; }
 
 	.tagline { color:var(--dim); margin:1.5rem auto 1.9rem; max-width:62ch; font-size:.98rem; }
 	.tagline strong { color:var(--fg); font-weight:600; }
@@ -104,7 +107,7 @@
 	h1 .sub { display:block; color:var(--blue); }
 	.cta { display:flex; gap:.75rem; justify-content:center; flex-wrap:wrap; }
 	.btn {
-		background:var(--blue); color:#fff; padding:.72rem 1.35rem; border-radius:7px;
+		background:#5060F0; color:#fff; padding:.72rem 1.35rem; border-radius:7px;
 		font-size:.92rem; font-weight:600; min-height:46px; display:inline-flex; align-items:center; gap:.5rem;
 	}
 	.btn:hover { filter:brightness(1.1); text-decoration:none; }
@@ -201,7 +204,7 @@
     "Keeps an input source you pick yourself until you switch keyboards, or as configured",
     "Opens at login",
     "Debounce and cooldown prevent layout flapping",
-    "Reads the source device and a modifier flag; the key's usage code is checked only to detect modifiers and is never stored, logged or transmitted",
+    "Reads the source device and a modifier flag; the key's usage code is checked only to detect modifiers and to skip F1–F12, and is never stored, logged or transmitted",
     "No telemetry, no analytics, no crash reporting"
    ],
    "offers": {
@@ -258,7 +261,7 @@
      "name": "Why is it not on the App Store?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "InputPilot is not sandboxed — it talks to IOKit's HID layer directly, which is the most reliable way to tell one physical keyboard from another. App Store apps must be sandboxed, which constrains both HID access and input-source switching. That is not an absolute barrier — OctoKeys does per-keyboard switching on the App Store — but outside the store there is no review cycle, the app stays free, and you can read every line of the app you are granting keyboard access to, and of Sparkle, the open-source updater inside it. It is signed with a Developer ID certificate and notarized by Apple, so it opens without warnings."
+      "text": "InputPilot is not sandboxed — it talks to IOKit's HID layer directly, which is the most reliable way to tell one physical keyboard from another. App Store apps must be sandboxed, which constrains both HID access and input-source switching. That is not an absolute barrier — OctoKeys does per-keyboard switching on the App Store — but outside the store there is no review cycle, the app stays free, and you can read every line of the app you are granting keyboard access to, and of Sparkle, the open-source updater inside it. It is signed with a Developer ID certificate and notarized by Apple, so macOS only asks you to confirm the first launch."
      }
     },
     {
@@ -282,7 +285,7 @@
      "name": "Does it work with Bluetooth keyboards?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Keyboards are identified by vendor, product, transport and name, so a Bluetooth keyboard is recognised again after reconnecting."
+      "text": "Yes. Keyboards are identified by vendor, product, transport and name, so a Bluetooth keyboard is recognised again after reconnecting. The same keyboard over Bluetooth, over a cable and over a wireless receiver counts as separate keyboards; give each one an input source once."
      }
     },
     {
@@ -354,6 +357,7 @@
 	</div>
 </header>
 
+<main>
 <div class="wrap hero">
 	<div class="term">
 		<div class="term-bar">
@@ -456,21 +460,21 @@
 
 <section id="what">
 	<h2>What it looks like when it works</h2>
-	<p class="lede">Nothing. You type on the other keyboard and the language is already right. The debug log is the only place it shows its work — useful when reporting a bug, and safe to share.</p>
+	<p class="lede">Nothing. You type on the other keyboard and the layout follows about half a second later. The debug log records each step, which helps when reporting a bug. It never contains what you typed.</p>
 
 	<div class="panel">
 		<div class="panel-head">
 			Debug log <span class="tag">EXAMPLE</span>
-			<span class="r">menu bar → Open Debug</span>
+			<span class="r">menu bar → Diagnostics → Open Debug Log…</span>
 		</div>
 		<div class="log">
-			<div><span class="t">[10:24:03.112]</span> <span class="i">INFO</span> <span class="c">permission</span>&nbsp;&nbsp;&nbsp;&nbsp;Input Monitoring granted.</div>
+			<div><span class="t">[10:24:03.112]</span> <span class="i">INFO</span> <span class="c">permission</span>&nbsp;&nbsp;&nbsp;&nbsp;Input Monitoring permission granted.</div>
 			<div><span class="t">[10:24:03.118]</span> <span class="i">INFO</span> <span class="c">hid-monitor</span>&nbsp;&nbsp;&nbsp;HID monitor started.</div>
 			<div><span class="t">[10:24:07.402]</span> <span class="i">INFO</span> <span class="c">active-device</span>&nbsp;Active device changed to Magic Keyboard (VID 1452, PID 640).</div>
-			<div><span class="t">[10:24:07.806]</span> <span class="ok">SWITCH</span> <span class="c">auto</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Magic Keyboard → German</div>
+			<div><span class="t">[10:24:07.806]</span> <span class="i">INFO</span> <span class="c">input-source</span>&nbsp;&nbsp;Selection succeeded for German (com.apple.keylayout.German).</div>
 			<div><span class="t">[10:31:15.220]</span> <span class="i">INFO</span> <span class="c">active-device</span>&nbsp;Active device changed to Keychron K2 (VID 13364, PID 630).</div>
-			<div><span class="t">[10:31:15.624]</span> <span class="ok">SWITCH</span> <span class="c">auto</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Keychron K2 → U.S.</div>
-			<div><span class="t">[10:47:02.918]</span> <span class="w">WARN</span> <span class="c">conflict</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Mapped source no longer enabled: com.apple.keylayout.French</div>
+			<div><span class="t">[10:31:15.624]</span> <span class="i">INFO</span> <span class="c">input-source</span>&nbsp;&nbsp;Selection succeeded for U.S. (com.apple.keylayout.US).</div>
+			<div><span class="t">[10:47:02.918]</span> <span class="w">WARN</span> <span class="c">conflict</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Detected 1 mapping conflict(s).</div>
 			<div><span class="t">[10:47:02.918]</span> <span class="i">INFO</span> <span class="c">active-device</span>&nbsp;<span class="blink">▋</span></div>
 		</div>
 	</div>
@@ -520,7 +524,7 @@
 		<div class="step">
 			<div class="n">03</div>
 			<h3>Forget about it</h3>
-			<p>A 400 ms debounce and a 1.5 s cooldown keep it from flapping. A lone modifier press (⇧, ⌘, ⌥, ⌃) is ignored; any other key — including the Tab in ⌘-Tab — counts as typing on that keyboard.</p>
+			<p>A 400 ms debounce and a 1.5 s cooldown keep it from flapping. A lone modifier press (⇧, ⌘, ⌥, ⌃) is ignored, and so are F1–F12, which on Apple keyboards include brightness and volume; any other key — including the Tab in ⌘-Tab — counts as typing on that keyboard.</p>
 		</div>
 	</div>
 </section>
@@ -532,9 +536,9 @@
 		<p style="margin:0"><b>It looks at which keyboard sent a key press. It never records what you type.</b></p>
 		<ul class="checks">
 			<li>The HID callback takes two things from each event: <b>the device that sent it</b>, and <b>whether the key was a modifier</b>. Nothing else.</li>
-			<li>The key's usage code is read only to decide whether it was a modifier, then discarded. It is never stored, logged or transmitted, and no character or text is ever derived from it.</li>
+			<li>The key's usage code is read only to decide whether it was a modifier or one of F1–F12 (ignored by default), then discarded. It is never stored, logged or transmitted, and no character or text is ever derived from it.</li>
 			<li>The only network traffic is Sparkle's update check — automatically once a day, and when you ask — and the download of any update you accept. <b>No telemetry, no analytics, no crash reporter.</b></li>
-			<li>The source is public: about 3,900 lines of Swift, plus Sparkle, the open-source updater it ships with. The keyboard handling is 15 lines and reads in a minute.</li>
+			<li>The source is public: about 3,600 lines of Swift, plus Sparkle, the open-source updater it ships with. The function that handles key presses is about 20 lines.</li>
 		</ul>
 		<p style="margin:1.1rem 0 0"><a href="https://github.com/LucaGerlich/InputPilot/blob/main/SECURITY.md">Full privacy statement →</a></p>
 	</div>
@@ -544,13 +548,13 @@
 	<h2>Questions</h2>
 	<div class="narrow">
 	<details><summary>Why is it not on the App Store?</summary>
-		<p>InputPilot is not sandboxed — it talks to IOKit's HID layer directly, which is the most reliable way to tell one physical keyboard from another. App Store apps must be sandboxed, which constrains both HID access and input-source switching. That is not an absolute barrier — OctoKeys does per-keyboard switching on the App Store — but outside the store there is no review cycle, the app stays free, and you can read every line of the app you are granting keyboard access to, and of Sparkle, the open-source updater inside it. It is signed with a Developer ID certificate and notarized by Apple, so it opens without warnings.</p></details>
+		<p>InputPilot is not sandboxed — it talks to IOKit's HID layer directly, which is the most reliable way to tell one physical keyboard from another. App Store apps must be sandboxed, which constrains both HID access and input-source switching. That is not an absolute barrier — OctoKeys does per-keyboard switching on the App Store — but outside the store there is no review cycle, the app stays free, and you can read every line of the app you are granting keyboard access to, and of Sparkle, the open-source updater inside it. It is signed with a Developer ID certificate and notarized by Apple, so macOS only asks you to confirm the first launch.</p></details>
 	<details><summary>InputPilot does not appear under Input Monitoring.</summary>
 		<p>Some Macs do not populate that list automatically. Add it by hand: System Settings → Privacy &amp; Security → Input Monitoring → <b>+</b> → pick InputPilot in Applications, then switch it on.</p></details>
 	<details><summary>I granted permission but nothing happens.</summary>
 		<p>macOS applies Input Monitoring only to a fresh start. Click “Relaunch InputPilot” in the welcome window, or in Settings → Status.</p></details>
 	<details><summary>Does it work with Bluetooth keyboards?</summary>
-		<p>Yes. Keyboards are identified by vendor, product, transport and name, so a Bluetooth keyboard is recognised again after reconnecting.</p></details>
+		<p>Yes. Keyboards are identified by vendor, product, transport and name, so a Bluetooth keyboard is recognised again after reconnecting. The same keyboard over Bluetooth, over a cable and over a wireless receiver counts as separate keyboards; give each one an input source once.</p></details>
 	<details><summary>Does it start at login?</summary>
 		<p>Yes, if you let it. The last step of the first run offers “Open InputPilot at login”, already checked, and Settings has the same switch. It uses macOS’s own login items, so you can also manage it in System Settings → General → Login Items.</p></details>
 	<details><summary>What happens when I change the layout myself?</summary>
@@ -573,6 +577,8 @@
 </section>
 
 </div>
+
+</main>
 
 <footer>
 	<div class="wrap">

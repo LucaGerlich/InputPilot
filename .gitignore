@@ -25,3 +25,7 @@ dist/
 # Test artifacts
 .playwright-mcp/
 landing-*.png
+
+# Intermediate files of Scripts/generate-keyboard-*.py
+kbd3.json
+emit3.json

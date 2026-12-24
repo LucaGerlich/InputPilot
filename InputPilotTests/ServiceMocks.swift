@@ -1,6 +1,51 @@
 import Foundation
 import IOKit.hid
+import Testing
 @testable import InputPilot
+
+/// Polls until `condition` holds, and fails the test at the call site if it
+/// never does. For "nothing happens" checks use `settle()` instead.
+@MainActor
+func waitFor(
+    sourceLocation: SourceLocation = #_sourceLocation,
+    _ condition: () -> Bool
+) async {
+    for _ in 0..<300 {
+        if condition() {
+            return
+        }
+
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+
+    Issue.record("Timed out waiting for a condition.", sourceLocation: sourceLocation)
+}
+
+/// Gives pending work time to run before checking that nothing happened. With
+/// an `ImmediateClock` the debounce has long fired after 100 ms.
+@MainActor
+func settle() async {
+    try? await Task.sleep(for: .milliseconds(100))
+}
+
+/// Keeps test settings out of ~/Library/Preferences, where even a removed
+/// suite leaves an empty file behind. Covers what the stores use, no more.
+nonisolated final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private var store: [String: Any] = [:]
+
+    override func object(forKey defaultName: String) -> Any? {
+        store[defaultName]
+    }
+
+    override func set(_ value: Any?, forKey defaultName: String) {
+        store[defaultName] = value
+    }
+
+    override func removeObject(forKey defaultName: String) {
+        store[defaultName] = nil
+    }
+}
 
 @MainActor
 final class MockPermissionService: PermissionServicing {
@@ -15,10 +60,9 @@ final class MockPermissionService: PermissionServicing {
         accessType
     }
 
-    func requestInputMonitoring() -> Bool {
+    func requestInputMonitoring() {
         requestCount += 1
         accessType = kIOHIDAccessTypeGranted
-        return true
     }
 
     var isGranted: Bool {
@@ -33,6 +77,7 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
     var onDeviceRemoved: ((ActiveKeyboardDevice) -> Void)?
     var connected: [ActiveKeyboardDevice] = []
     var allowsPartialOpen = false
+    var ignoresFunctionKeys = false
     /// Models IOHIDManagerOpen returning kIOReturnExclusiveAccess because
     /// another app (Karabiner-Elements) holds one of the keyboards.
     var exclusiveAccessMessage: String?
@@ -40,6 +85,7 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
     var isRunning = false
     var lastStartErrorMessage: String?
     private(set) var startCallCount = 0
+    private(set) var stopCallCount = 0
 
     @discardableResult
     func start(onEvent: @escaping (ActiveKeyboardDevice, KeyboardEventKind) -> Void) -> Bool {
@@ -61,6 +107,7 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
     }
 
     func stop() {
+        stopCallCount += 1
         isRunning = false
     }
 
@@ -80,7 +127,8 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
 @MainActor
 final class MockInputSourceService: InputSourceServicing {
     var enabledSources: [InputSourceInfo] = []
-    var allSources: [InputSourceInfo] = []
+    /// Installed but not enabled, like a layout removed in System Settings.
+    var disabledSourceNames: [String: String] = [:]
     var currentInputSourceIdValue: String?
     var selectInputSourceResult = true
     /// False models TIS reporting success without the source actually
@@ -92,12 +140,8 @@ final class MockInputSourceService: InputSourceServicing {
         enabledSources
     }
 
-    func listAllInputSources() -> [InputSourceInfo] {
-        if allSources.isEmpty {
-            return enabledSources
-        }
-
-        return allSources
+    func installedInputSourceName(id: String) -> String? {
+        enabledSources.first(where: { $0.id == id })?.name ?? disabledSourceNames[id]
     }
 
     func existsEnabledInputSource(id: String) -> Bool {
@@ -148,10 +192,6 @@ final class MockMappingStore: MappingStoring {
         mappings.removeValue(forKey: deviceKey)
     }
 
-    func allMappings() -> [KeyboardDeviceKey: String] {
-        mappings
-    }
-
     func allKnownDeviceKeys() -> [KeyboardDeviceKey] {
         let keys = Set(mappings.keys).union(perDeviceFallbacks.keys)
         return Array(keys)
@@ -187,45 +227,83 @@ final class ImmediateClock: ClockProviding {
 
     func sleep(for duration: Duration) async throws {
         sleptDurations.append(duration)
-        now = now.addingTimeInterval(Self.timeInterval(for: duration))
+        now = now.addingTimeInterval(duration / .seconds(1))
     }
 
     func advance(by duration: Duration) {
-        now = now.addingTimeInterval(Self.timeInterval(for: duration))
-    }
-
-    private static func timeInterval(for duration: Duration) -> TimeInterval {
-        let components = duration.components
-        let seconds = Double(components.seconds)
-        let attoseconds = Double(components.attoseconds) / 1_000_000_000_000_000_000
-        return seconds + attoseconds
+        now = now.addingTimeInterval(duration / .seconds(1))
     }
 }
 
-/// Holds every `sleep` until the test releases it, so a test can act inside
-/// the debounce window - between a switch being scheduled and carried out.
+/// Time moves only when the test says so, and a sleeper wakes only once its
+/// own duration has passed. `now` can be set separately, like the wall clock.
 @MainActor
-final class GatedClock: ClockProviding {
-    var now = Date()
-    private var sleepers: [CheckedContinuation<Void, Never>] = []
+final class ControlledClock: ClockProviding {
+    var now = Date(timeIntervalSince1970: 1_000_000)
+    private(set) var requestedDurations: [Duration] = []
+    private var elapsed = Duration.zero
+    private var sleepers: [(due: Duration, continuation: CheckedContinuation<Void, Never>)] = []
 
-    var hasSleepers: Bool {
-        !sleepers.isEmpty
+    var pendingSleeperCount: Int {
+        sleepers.count
     }
 
     func sleep(for duration: Duration) async throws {
+        requestedDurations.append(duration)
         await withCheckedContinuation { continuation in
-            sleepers.append(continuation)
+            sleepers.append((due: elapsed + duration, continuation: continuation))
         }
     }
 
-    func releaseSleepers() {
-        let pending = sleepers
-        sleepers = []
-        pending.forEach { $0.resume() }
+    func advance(by duration: Duration) {
+        elapsed += duration
+        now = now.addingTimeInterval(duration / .seconds(1))
+        let due = sleepers.filter { $0.due <= elapsed }
+        sleepers.removeAll { $0.due <= elapsed }
+        due.forEach { $0.continuation.resume() }
+    }
+}
+
+/// AppState with every dependency mocked: two layouts, German selected.
+/// `launch()` again on the same rig is a relaunch with the same settings.
+@MainActor
+struct AppStateRig {
+    static let us = "com.apple.keylayout.US"
+    static let german = "com.apple.keylayout.German"
+
+    let monitor = MockHIDKeyboardMonitor()
+    let sources = MockInputSourceService()
+    let mappings = MockMappingStore()
+    let permission = MockPermissionService(accessType: kIOHIDAccessTypeGranted)
+    let settings = AppSettingsStore(defaults: MemoryDefaults())
+
+    init() {
+        sources.enabledSources = [
+            InputSourceInfo(id: Self.us, name: "U.S.", isSelectable: true),
+            InputSourceInfo(id: Self.german, name: "German", isSelectable: true)
+        ]
+        sources.currentInputSourceIdValue = Self.german
     }
 
-    func advance(by seconds: TimeInterval) {
-        now = now.addingTimeInterval(seconds)
+    func launch(clock: ClockProviding? = nil) -> AppState {
+        AppState(
+            permissionService: permission,
+            hidKeyboardMonitor: monitor,
+            inputSourceService: sources,
+            mappingStore: mappings,
+            appSettingsStore: settings,
+            clock: clock ?? ImmediateClock(),
+            permissionPollInterval: .milliseconds(10)
+        )
+    }
+
+    static func keyboard(_ name: String = "Magic Keyboard", at locationId: Int?) -> ActiveKeyboardDevice {
+        ActiveKeyboardDevice(
+            vendorId: 1452,
+            productId: 641,
+            productName: name,
+            transport: "USB",
+            locationId: locationId
+        )
     }
 }

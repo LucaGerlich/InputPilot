@@ -14,7 +14,7 @@ struct LogEntry: Identifiable, Codable, Equatable {
     let message: String
 }
 
-final class DebugLogService: DebugLogServicing {
+final class DebugLogService {
     private static let forbiddenTokens = [
         "keycode",
         "typedtext",

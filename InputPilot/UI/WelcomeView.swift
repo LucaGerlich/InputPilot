@@ -58,6 +58,14 @@ struct WelcomeView: View {
 		}
 		.padding(28)
 		.frame(width: 420)
+		.onAppear {
+			// Back here after the permission was lost: show the choice made
+			// earlier instead of turning it on again.
+			if appState.hasCompletedOnboarding {
+				loginItem.refresh()
+				openAtLogin = loginItem.isEnabled
+			}
+		}
 		.onDisappear {
 			// Closing the window once everything works counts as done, so it does
 			// not come back at every launch.
@@ -113,8 +121,7 @@ struct WelcomeView: View {
 
 	private var relaunchActions: some View {
 		VStack(spacing: 10) {
-			Label("Permission granted.", systemImage: "checkmark.circle.fill")
-				.foregroundStyle(.green)
+			success("Permission granted.")
 
 			caption("macOS applies Input Monitoring when InputPilot starts again.")
 
@@ -128,8 +135,7 @@ struct WelcomeView: View {
 
 	private var finalActions: some View {
 		VStack(spacing: 12) {
-			Label("You're all set.", systemImage: "checkmark.circle.fill")
-				.foregroundStyle(.green)
+			success("You're all set.")
 
 			caption("Type a few keys on each keyboard you use, then give each one an input source in Settings.")
 
@@ -154,6 +160,16 @@ struct WelcomeView: View {
 				.keyboardShortcut(.defaultAction)
 			}
 			.controlSize(.large)
+		}
+	}
+
+	/// Only the symbol is green: as text it is too pale to read in light mode.
+	private func success(_ text: String) -> some View {
+		Label {
+			Text(text)
+		} icon: {
+			Image(systemName: "checkmark.circle.fill")
+				.foregroundStyle(.green)
 		}
 	}
 
