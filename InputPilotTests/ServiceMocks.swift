@@ -31,7 +31,7 @@ func settle() async {
 
 /// Keeps test settings out of ~/Library/Preferences, where even a removed
 /// suite leaves an empty file behind. Covers what the stores use, no more.
-final class MemoryDefaults: UserDefaults {
+nonisolated final class MemoryDefaults: UserDefaults, @unchecked Sendable {
     private var store: [String: Any] = [:]
 
     override func object(forKey defaultName: String) -> Any? {

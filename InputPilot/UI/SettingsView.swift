@@ -294,9 +294,9 @@ struct SettingsView: View {
         _ title: String,
         none: String,
         selected: String?,
-        onSelect: @escaping (String?) -> Void
+        onSelect: @escaping @MainActor (String?) -> Void
     ) -> some View {
-        Picker(title, selection: Binding(get: { selected }, set: onSelect)) {
+        Picker(title, selection: Binding(get: { selected }, set: { onSelect($0) })) {
             Text(none)
                 .tag(String?.none)
 

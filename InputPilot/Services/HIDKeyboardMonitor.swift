@@ -101,7 +101,7 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
         return manager
     }
 
-    deinit {
+    isolated deinit {
         stop()
     }
 

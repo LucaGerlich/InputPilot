@@ -139,7 +139,7 @@ final class AppState: ObservableObject {
         )
     }
 
-    deinit {
+    isolated deinit {
         permissionRefreshTask?.cancel()
         if let inputSourceChangeObserver {
             DistributedNotificationCenter.default().removeObserver(inputSourceChangeObserver)
