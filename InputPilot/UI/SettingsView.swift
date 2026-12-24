@@ -209,7 +209,10 @@ struct SettingsView: View {
             statusRow(appState.monitorLine)
             statusRow(appState.activeKeyboardLine)
             statusRow(appState.activeInputSourceLine)
-            LabeledContent("Last action", value: appState.lastAutoSwitchAction)
+            // A failure is both; say it once.
+            if appState.lastAutoSwitchAction != appState.lastAutoSwitchError {
+                LabeledContent("Last action", value: appState.lastAutoSwitchAction)
+            }
 
             if let error = appState.lastAutoSwitchError {
                 LabeledContent("Error") {

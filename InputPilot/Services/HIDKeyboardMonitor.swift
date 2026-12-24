@@ -36,13 +36,16 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
             return true
         }
 
-        // Kept after a failure: the caller retries every second, and each new
-        // manager that cannot open leaks Mach ports inside IOKit. A manager
-        // that was refused for lack of permission stays refused, so `stop()`
-        // has to drop it before a later grant can count.
-        let manager = self.manager ?? makeManager()
-        self.manager = manager
+        // Without a relaunch macOS keeps refusing, and every refused attempt
+        // leaks Mach ports inside IOKit. The caller asks once per second, so
+        // the answer stands until `stop()` clears it.
+        guard lastStartError != kIOReturnNotPermitted else {
+            return false
+        }
 
+        // A new manager per attempt: a closed one no longer hears about
+        // keyboards being plugged in or removed.
+        let manager = makeManager()
         let openResult = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
         let isPartialOpen = openResult == kIOReturnExclusiveAccess && allowsPartialOpen
         guard openResult == kIOReturnSuccess || isPartialOpen else {
@@ -52,6 +55,9 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
             return false
         }
 
+        // Only now, because a manager that is scheduled but never runs leaks.
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), Self.runLoopMode)
+        self.manager = manager
         lastStartError = isPartialOpen ? openResult : nil
         self.isRunning = true
         debugLog(isPartialOpen ? "HID monitor started without one or more held keyboards." : "HID monitor started.")
@@ -59,6 +65,7 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
     }
 
     func stop() {
+        lastStartError = nil
         guard let manager else {
             return
         }
@@ -75,8 +82,8 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
         debugLog("HID monitor stopped.")
     }
 
-    /// Common modes, so events still arrive while a menu, an alert or a save
-    /// panel of this app is open.
+    /// Common modes, so events still arrive while a menu or a save panel of
+    /// this app is open.
     private static let runLoopMode = CFRunLoopMode.commonModes.rawValue
 
     private func makeManager() -> IOHIDManager {
@@ -97,7 +104,6 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
             Self.deviceRemovalCallback,
             Unmanaged.passUnretained(self).toOpaque()
         )
-        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), Self.runLoopMode)
         return manager
     }
 

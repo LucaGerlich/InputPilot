@@ -111,6 +111,49 @@ struct AppStateManualChangeTests {
         await waitFor { harness.appState.manualHoldDescription == nil }
     }
 
+    /// The same, without another key press on the keyboard the change was made
+    /// on: picked with the mouse, or undone from the menu.
+    @Test(arguments: [true, false])
+    func keepUntilSwitchBackSurvivesGoingStraightToTheOtherKeyboard(usingUndo: Bool) async throws {
+        let clock = ImmediateClock()
+        let harness = makeHarness(defaults: MemoryDefaults(), clock: clock, policy: .keepUntilSwitchBack)
+        harness.monitor.emit(macBook)
+        await waitFor { harness.sources.selectCalls == [us] }
+
+        clock.advance(by: .seconds(2))
+        if usingUndo {
+            harness.appState.undoLastSwitch()
+        } else {
+            harness.sources.currentInputSourceIdValue = german
+            harness.appState.refreshInputSourcesNow()
+        }
+        let callsAfterChange = harness.sources.selectCalls
+
+        harness.monitor.emit(keychron)
+        await waitFor { harness.appState.activeKeyboardDevice == keychron }
+        harness.monitor.emit(macBook)
+        await settle()
+
+        #expect(harness.sources.selectCalls == callsAfterChange)
+        #expect(harness.appState.manualHoldDescription != nil)
+    }
+
+    @Test
+    func ordinarySwitchingNeverStartsAHold() async throws {
+        let clock = ImmediateClock()
+        let harness = makeHarness(defaults: MemoryDefaults(), clock: clock, policy: .keepUntilSwitchBack)
+
+        for (keyboard, count) in [(macBook, 1), (keychron, 2), (macBook, 3), (keychron, 4)] {
+            clock.advance(by: .seconds(2))
+            harness.monitor.emit(keyboard)
+            await waitFor { harness.sources.selectCalls.count == count }
+            harness.appState.refreshInputSourcesNow()
+        }
+
+        #expect(harness.sources.selectCalls == [us, german, us, german])
+        #expect(harness.appState.manualHoldDescription == nil)
+    }
+
     @Test
     func goingBackToTheFirstKeyboardDropsAWaitingSwitch() async throws {
         let clock = ControlledClock()

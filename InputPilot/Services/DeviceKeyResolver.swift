@@ -14,8 +14,10 @@ enum DeviceKeyResolver {
         lastSeen: [KeyboardDeviceKey: ActiveKeyboardDevice],
         connectedDevices: () -> [ActiveKeyboardDevice]
     ) -> KeyboardDeviceKey {
-        func isAt(_ locationId: Int, _ key: KeyboardDeviceKey) -> Bool {
-            locationId == key.locationId || locationId == lastSeen[key]?.locationId
+        func isKeyboard(of key: KeyboardDeviceKey, connectedAt locationId: Int?) -> Bool {
+            connectedDevices().contains { device in
+                device.locationId == locationId && key.matchesPrimary(of: device.fingerprint)
+            }
         }
 
         let primaryMatches = existingKeys.filter { $0.matchesPrimary(of: observedDeviceKey.fingerprint) }
@@ -24,9 +26,17 @@ enum DeviceKeyResolver {
             return exactMatch
         }
 
-        if let observedLocationId = observedDeviceKey.locationId,
-           let locationMatchedKey = primaryMatches.first(where: { isAt(observedLocationId, $0) }) {
-            return locationMatchedKey
+        if let observedLocationId = observedDeviceKey.locationId {
+            if let homeKey = primaryMatches.first(where: { $0.locationId == observedLocationId }) {
+                return homeKey
+            }
+
+            // Unless that keyboard is back where it was first seen: then this
+            // is another one that took its place.
+            if let movedKey = primaryMatches.first(where: { lastSeen[$0]?.locationId == observedLocationId }),
+               !isKeyboard(of: movedKey, connectedAt: movedKey.locationId) {
+                return movedKey
+            }
         }
 
         if let locationAgnosticKey = primaryMatches.first(where: { $0.locationId == nil }) {
@@ -41,11 +51,9 @@ enum DeviceKeyResolver {
         // location no longer holds a keyboard of that model, that is the
         // keyboard that moved. If every location is still occupied, this is
         // another keyboard of the same model and gets its own key.
-        let connected = connectedDevices()
         let vacatedKeys = primaryMatches.filter { key in
-            !connected.contains { device in
-                device.locationId.map { isAt($0, key) } == true && key.matchesPrimary(of: device.fingerprint)
-            }
+            !isKeyboard(of: key, connectedAt: key.locationId)
+                && !(lastSeen[key].map { isKeyboard(of: key, connectedAt: $0.locationId) } ?? false)
         }
 
         return vacatedKeys.count == 1 ? vacatedKeys[0] : observedDeviceKey

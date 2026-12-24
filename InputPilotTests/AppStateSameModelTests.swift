@@ -75,6 +75,25 @@ struct AppStateSameModelTests {
     }
 
     @Test
+    func aKeyboardInAPortTheOtherOneLeftKeepsItsOwnRow() async {
+        rig.mappings.setMapping(deviceKey: firstKey, inputSourceId: us)
+        rig.mappings.setMapping(deviceKey: secondKey, inputSourceId: german)
+        rig.monitor.connected = [moved, second]
+        let appState = rig.launch()
+        rig.monitor.emit(moved)
+        await waitFor { appState.activeDeviceKey == firstKey }
+
+        // The first keyboard goes back home, the second takes its place.
+        rig.monitor.emitRemoval(moved)
+        await waitFor { appState.activeKeyboardDevice == nil }
+        rig.monitor.connected = [first, moved]
+        rig.monitor.emit(moved)
+        await waitFor { appState.activeKeyboardDevice == moved }
+
+        #expect(appState.activeDeviceKey == secondKey)
+    }
+
+    @Test
     func aKeyboardUsesItsOwnFallbackNotTheOthersMapping() async {
         rig.mappings.setMapping(deviceKey: firstKey, inputSourceId: german)
         rig.mappings.setMapping(deviceKey: secondKey, inputSourceId: "com.apple.keylayout.Removed")

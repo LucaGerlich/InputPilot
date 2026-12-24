@@ -42,12 +42,12 @@ final class SwitchController {
         }
 
         guard let mapping, !mapping.isEmpty else {
-            clearPending(for: device)
+            clearPending()
             return
         }
 
         guard mapping != currentSource else {
-            clearPending(for: device)
+            clearPending()
             return
         }
 
@@ -101,11 +101,9 @@ final class SwitchController {
         return Int(min(remaining, Double(cooldownMilliseconds)))
     }
 
-    private func clearPending(for device: KeyboardDeviceKey) {
-        guard pendingSwitch?.device == device else {
-            return
-        }
-
+    /// Also when another keyboard's switch is waiting: typing on one that
+    /// needs no switch means the user has moved on.
+    private func clearPending() {
         pendingSwitch = nil
         debounceTask?.cancel()
         debounceTask = nil

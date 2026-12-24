@@ -576,6 +576,15 @@ final class AppState: ObservableObject {
             currentInputSourceName = currentName
         }
 
+        // A manual change belongs to the keyboard in use when it is made, even
+        // if the next key press comes from another one.
+        if manualChangePolicy == .keepUntilSwitchBack,
+           let currentId, let lastAppliedSourceId, currentId != lastAppliedSourceId,
+           let activeDeviceKey,
+           let targetId = resolvedTargetInputSourceId(for: activeDeviceKey), targetId != currentId {
+            heldSourceId = currentId
+        }
+
         let displaySource: String
         if let currentName {
             displaySource = currentName
@@ -623,8 +632,8 @@ final class AppState: ObservableObject {
     private func updateKeyboardMonitoringState() {
         guard isInputMonitoringGranted else {
             let wasRunning = hidKeyboardMonitor.isRunning
-            // Also when it never ran: a HID manager that was refused stays
-            // refused, so the next grant has to start with a new one.
+            // Also when it never ran: only this clears an earlier refusal, so
+            // that the next grant is tried again.
             hidKeyboardMonitor.stop()
             if wasRunning {
                 debugLog("Stopped HID monitor because permission is not granted.")

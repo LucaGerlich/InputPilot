@@ -26,6 +26,15 @@ struct AppcastTests {
             rawRepresentation: try #require(Data(base64Encoded: encodedKey))
         )
 
+        // Exactly what Sparkle writes. It ignores a block without the closing
+        // marker and uses the last of several signatures.
+        #expect(block == """
+        <!-- sparkle-signatures:
+        edSignature: \(signature.base64EncodedString())
+        length: \(length)
+        -->
+
+        """)
         #expect(content.count == length)
         #expect(publicKey.isValidSignature(signature, for: content))
     }

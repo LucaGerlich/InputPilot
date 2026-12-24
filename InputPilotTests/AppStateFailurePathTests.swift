@@ -22,8 +22,8 @@ struct AppStateFailurePathTests {
         )
 
         #expect(!keyboardMonitor.isRunning)
-        // Even if it never ran: a manager that was refused once stays refused,
-        // so it must be gone before the permission is granted again.
+        // Even if it never ran: only `stop()` clears an earlier refusal, so
+        // without it a later grant would never be tried.
         #expect(keyboardMonitor.stopCallCount > 0)
         #expect(appState.status.permissionStatus == .denied)
         #expect(appState.activeKeyboardDevice == nil)
