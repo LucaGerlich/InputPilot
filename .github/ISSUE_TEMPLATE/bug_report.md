@@ -25,8 +25,9 @@ labels: bug
 
 <!--
 Please attach an exported debug log:
-menu bar icon → Open Debug → reproduce the issue → Export…
+menu bar icon → Diagnostics → Open Debug Log… → reproduce the issue → Export…
 
-The log contains only technical status information (device IDs, input source
-names, permission state). It never contains anything you typed.
+The log contains only technical status information (device names and IDs, input
+source names, permission state). It never contains anything you typed. If you
+named a keyboard after yourself, check its name before posting.
 -->

@@ -1,3 +1,11 @@
+"""Turn kbd3.json into the keyboard markup used by docs/index.html.
+
+    python3 Scripts/generate-keyboard-art.py        # writes kbd3.json here
+    python3 Scripts/generate-keyboard-html.py       # writes emit3.json here
+
+Paste `arts.iso` and `arts.ansi` into the two <pre> elements and `keys` into
+the KEYS table of the page's script by hand.
+"""
 import json
 d = json.load(open("kbd3.json"))
 COLS, ROWS = d["cols"], d["rows"]
