@@ -46,7 +46,7 @@ To tell your keyboards apart, InputPilot has to see that *a* key was pressed and
 
 **It never records what you type.** From each key press it keeps two things: the device that sent it, and whether the key was a modifier. The key's usage code is read only to work out the second and to skip F1–F12, then discarded. It is never stored, logged or transmitted.
 
-The only network traffic is Sparkle's update check, once a day or when you ask for it, and the download of any update you accept. No telemetry, no analytics, no crash reporter. [SECURITY.md](SECURITY.md) lists exactly what is read, stored and sent.
+The only network traffic is Sparkle's update check, once a day or when you ask for it, and the download of any update you accept. No telemetry, no analytics, no crash reporter. [SECURITY.md](SECURITY.md) describes what is read, stored and sent.
 
 ## Known limits
 
@@ -54,7 +54,7 @@ The only network traffic is Sparkle's update check, once a day or when you ask f
 - **Password fields.** While a password field is active, or an app's Secure Keyboard Entry is on (for example in Terminal), macOS hides key presses from InputPilot, so it cannot switch there. Type a key somewhere else on that keyboard first.
 - **Bluetooth, cable and receiver count as different keyboards.** If you use one keyboard in several ways, give it an input source once for each.
 - **A shared USB receiver** can make several wireless keyboards appear as a single one, usually named "USB Receiver". Connect them by Bluetooth, or give each its own receiver.
-- **Two identical keyboards** are told apart by their USB port. You can move one at a time; swapping the two swaps their layouts.
+- **Two identical keyboards** are told apart by their USB port. If you move one, it keeps its layout as long as the other stays plugged in where you set it up; otherwise pick its input source again. Swapping the two swaps their layouts.
 - **Karabiner-Elements** takes exclusive access to every keyboard whose events it modifies, so InputPilot cannot see which one you used. In Karabiner-Elements → Devices, turn off "Modify events" for each keyboard InputPilot should tell apart, then relaunch InputPilot.
 
 ## Troubleshooting

@@ -23,7 +23,7 @@ All notable changes to InputPilot are documented here. This project follows [Sem
 - Moving to another keyboard within 1.5 seconds of the last switch could leave the wrong layout until you typed again. The switch now happens as soon as the pause between two switches is over.
 - "Keep it until I switch back myself" gave up as soon as the other keyboard was used, if you only had two layouts.
 - After Input Monitoring was granted, InputPilot kept using up system resources until it was relaunched.
-- Keyboards were not noticed while a menu, alert or save dialog of InputPilot was open.
+- Keyboards were not noticed while a menu or save dialog of InputPilot was open.
 - The welcome window could freeze while macOS asked for the permission.
 - Setting the clock back stopped automatic switching.
 - Removed input sources are shown by name, identical keyboards keep their order in Settings, and outdated messages disappear.

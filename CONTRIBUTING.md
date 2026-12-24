@@ -42,7 +42,7 @@ docs/           The website, served by GitHub Pages. Anything placed here is pub
 audits/         Reviews of the code and their open items
 ```
 
-`AppState` reaches the system only through protocols, so its logic can be tested without hardware.
+`AppState` reaches keyboards, input sources, the permission, the mappings and the clock only through protocols, so switching can be tested without hardware.
 
 ## Pull requests
 
