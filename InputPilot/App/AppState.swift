@@ -38,7 +38,6 @@ final class AppState: ObservableObject {
     @Published private(set) var autoSwitchOffReason: String?
     @Published private(set) var hasCompletedOnboarding: Bool
     @Published private(set) var lastAction: SwitchAction?
-    @Published private(set) var previousInputSourceIdBeforeLastSwitch: String?
     @Published private(set) var debugLogEntries: [LogEntry] = []
     @Published private(set) var lastAutoSwitchAction = "No auto-switch action yet."
     @Published private(set) var lastAutoSwitchError: String?
@@ -49,7 +48,7 @@ final class AppState: ObservableObject {
     private let mappingStore: MappingStoring
     private let appSettingsStore: AppSettingsStore
     private let clock: ClockProviding
-    private let debugLogService: DebugLogServicing
+    private let debugLogService = DebugLogService()
     private let switchController: SwitchController
 
     private(set) var detectedDevicesByKey: [KeyboardDeviceKey: ActiveKeyboardDevice] = [:]
@@ -78,7 +77,6 @@ final class AppState: ObservableObject {
         mappingStore: MappingStoring,
         appSettingsStore: AppSettingsStore,
         clock: ClockProviding,
-        debugLogService: DebugLogServicing,
         permissionPollInterval: Duration = .seconds(1)
     ) {
         self.permissionPollInterval = permissionPollInterval
@@ -88,7 +86,6 @@ final class AppState: ObservableObject {
         self.mappingStore = mappingStore
         self.appSettingsStore = appSettingsStore
         self.clock = clock
-        self.debugLogService = debugLogService
         self.switchController = SwitchController(clock: clock)
         self.autoSwitchEnabled = appSettingsStore.bool(
             forKey: Self.autoSwitchEnabledDefaultsKey,
@@ -106,10 +103,9 @@ final class AppState: ObservableObject {
         self.manualChangePolicy = appSettingsStore.string(forKey: Self.manualChangePolicyDefaultsKey)
             .flatMap(ManualChangePolicy.init(rawValue:)) ?? .default
         self.hasCompletedOnboarding = appSettingsStore.bool(forKey: Self.onboardingCompletedDefaultsKey)
-        self.globalFallbackInputSourceId = Self.normalizedInputSourceId(
+        self.globalFallbackInputSourceId = InputSourceInfo.normalizedId(
             appSettingsStore.string(forKey: Self.globalFallbackInputSourceIdDefaultsKey)
         )
-        self.debugLogEntries = debugLogService.entries
 
         // Decided once per process: a grant made while running only applies
         // after a relaunch, so only a launch-time grant makes a partial open safe.
@@ -127,7 +123,7 @@ final class AppState: ObservableObject {
             if !autoSwitchEnabled {
                 recordAction("Auto-switch is currently disabled.")
             } else if let pauseUntil {
-                recordAction("Auto-switch paused until \(formattedTime(pauseUntil)).")
+                recordAction("Auto-switch paused until \(pauseUntil.formatted(date: .omitted, time: .shortened)).")
             }
         }
     }
@@ -139,29 +135,7 @@ final class AppState: ObservableObject {
             inputSourceService: InputSourceService(),
             mappingStore: MappingStore(),
             appSettingsStore: AppSettingsStore(),
-            clock: SystemClock(),
-            debugLogService: DebugLogService()
-        )
-    }
-
-    convenience init(
-        permissionService: PermissionServicing,
-        hidKeyboardMonitor: HIDKeyboardMonitoring,
-        inputSourceService: InputSourceServicing,
-        mappingStore: MappingStoring,
-        appSettingsStore: AppSettingsStore,
-        clock: ClockProviding,
-        permissionPollInterval: Duration = .seconds(1)
-    ) {
-        self.init(
-            permissionService: permissionService,
-            hidKeyboardMonitor: hidKeyboardMonitor,
-            inputSourceService: inputSourceService,
-            mappingStore: mappingStore,
-            appSettingsStore: appSettingsStore,
-            clock: clock,
-            debugLogService: DebugLogService(),
-            permissionPollInterval: permissionPollInterval
+            clock: SystemClock()
         )
     }
 
@@ -201,7 +175,7 @@ final class AppState: ObservableObject {
     }
 
     var canUndoLastSwitch: Bool {
-        lastAction != nil && previousInputSourceIdBeforeLastSwitch != nil
+        lastAction?.fromInputSourceId != nil
     }
 
     /// Without Input Monitoring the app can do nothing at all, and as a menu
@@ -259,20 +233,6 @@ final class AppState: ObservableObject {
         }
 
         NSApp.terminate(nil)
-    }
-
-    var permissionWarningMessage: String {
-        switch status.permissionStatus {
-        case .denied:
-            return "Input Monitoring permission is denied or was revoked."
-        case .unknown:
-            return "Input Monitoring permission has not been granted yet."
-        case .granted:
-            if let monitorError = hidKeyboardMonitor.lastStartErrorMessage, !hidKeyboardMonitor.isRunning {
-                return "Input Monitoring is granted, but monitor is unavailable: \(monitorError)"
-            }
-            return "Input Monitoring is granted."
-        }
     }
 
     var keyboardMonitorHint: String? {
@@ -333,10 +293,6 @@ final class AppState: ObservableObject {
             // switching error, so it must not replace one in the menu.
             logError(category: "debug", message: "Debug log export failed: \(error.localizedDescription)")
         }
-    }
-
-    func logConflictWarning(_ message: String) {
-        logWarn(category: "conflict", message: message)
     }
 
     func setAutoSwitchEnabled(_ enabled: Bool) {
@@ -413,7 +369,7 @@ final class AppState: ObservableObject {
         pauseUntil = until
         appSettingsStore.set(until, forKey: Self.pauseUntilDefaultsKey)
         switchController.reset()
-        recordAction("Auto-switch paused until \(formattedTime(until)).")
+        recordAction("Auto-switch paused until \(until.formatted(date: .omitted, time: .shortened)).")
     }
 
     func resume() {
@@ -430,40 +386,18 @@ final class AppState: ObservableObject {
         }
     }
 
-    func setAutoSwitchPaused(_ paused: Bool) {
-        if paused {
-            pause(minutes: 60 * 24 * 365)
-        } else {
-            resume()
-        }
-    }
-
-    func selectInputSource(_ id: String) {
-        let sourceName = inputSourceDisplayName(for: id)
-
-        guard attemptSelectInputSource(id: id, reason: "manual select") else {
-            recordFailure("Failed to select input source: \(sourceName).")
-            return
-        }
-
-        refreshInputSourceState()
-        clearLastError()
-        recordAction("Selected input source: \(sourceName).")
-    }
-
     func undoLastSwitch() {
-        guard let previousInputSourceIdBeforeLastSwitch, let lastAction else {
+        guard let lastAction, let previousSourceId = lastAction.fromInputSourceId else {
             return
         }
 
-        let previousSourceName = inputSourceDisplayName(for: previousInputSourceIdBeforeLastSwitch)
-        guard attemptSelectInputSource(id: previousInputSourceIdBeforeLastSwitch, reason: "undo") else {
+        let previousSourceName = inputSourceName(for: previousSourceId)
+        guard attemptSelectInputSource(id: previousSourceId, reason: "undo") else {
             recordFailure("Undo failed for \(lastAction.deviceDisplayName) -> \(previousSourceName).")
             return
         }
 
         refreshInputSourceState()
-        self.previousInputSourceIdBeforeLastSwitch = nil
         self.lastAction = nil
         clearLastError()
         recordAction("Undid last switch: \(lastAction.deviceDisplayName) -> \(previousSourceName).")
@@ -489,7 +423,7 @@ final class AppState: ObservableObject {
     }
 
     func setGlobalFallbackInputSourceId(_ inputSourceId: String?) {
-        let normalizedInputSourceId = Self.normalizedInputSourceId(inputSourceId)
+        let normalizedInputSourceId = InputSourceInfo.normalizedId(inputSourceId)
         guard globalFallbackInputSourceId != normalizedInputSourceId else {
             return
         }
@@ -498,7 +432,7 @@ final class AppState: ObservableObject {
         appSettingsStore.set(normalizedInputSourceId, forKey: Self.globalFallbackInputSourceIdDefaultsKey)
 
         if let normalizedInputSourceId {
-            recordAction("Global fallback set to \(inputSourceDisplayName(for: normalizedInputSourceId)).")
+            recordAction("Global fallback set to \(inputSourceName(for: normalizedInputSourceId)).")
         } else {
             recordAction("Global fallback cleared.")
         }
@@ -524,7 +458,7 @@ final class AppState: ObservableObject {
     func setMapping(for deviceKey: KeyboardDeviceKey, inputSourceId: String?) {
         if let inputSourceId, !inputSourceId.isEmpty {
             mappingStore.setMapping(deviceKey: deviceKey, inputSourceId: inputSourceId)
-            let sourceName = inputSourceDisplayName(for: inputSourceId)
+            let sourceName = inputSourceName(for: inputSourceId)
             recordAction("Saved mapping for \(deviceTitle(for: deviceKey)) -> \(sourceName).")
             clearLastError()
         } else {
@@ -541,16 +475,13 @@ final class AppState: ObservableObject {
     }
 
     func setPerDeviceFallback(for deviceKey: KeyboardDeviceKey, inputSourceId: String?) {
-        let normalizedInputSourceId = Self.normalizedInputSourceId(inputSourceId)
+        let normalizedInputSourceId = InputSourceInfo.normalizedId(inputSourceId)
         mappingStore.setPerDeviceFallback(deviceKey: deviceKey, inputSourceId: normalizedInputSourceId)
 
-        if !knownDeviceKeys.contains(deviceKey) {
-            knownDeviceKeys.append(deviceKey)
-            sortKnownDevices()
-        }
+        addKnownDevice(deviceKey)
 
         if let normalizedInputSourceId {
-            recordAction("Saved fallback for \(deviceTitle(for: deviceKey)) -> \(inputSourceDisplayName(for: normalizedInputSourceId)).")
+            recordAction("Saved fallback for \(deviceTitle(for: deviceKey)) -> \(inputSourceName(for: normalizedInputSourceId)).")
         } else {
             recordAction("Removed fallback for \(deviceTitle(for: deviceKey)).")
         }
@@ -577,24 +508,13 @@ final class AppState: ObservableObject {
         clearLastError()
     }
 
-    func inputSourceName(for id: String) -> String {
-        inputSourceDisplayName(for: id)
-    }
-
     func openMappingFix(for deviceKey: KeyboardDeviceKey) {
-        if !knownDeviceKeys.contains(deviceKey) {
-            knownDeviceKeys.append(deviceKey)
-            sortKnownDevices()
-        }
+        addKnownDevice(deviceKey)
         conflictFixTargetDeviceKey = deviceKey
     }
 
     func refreshInputSourcesNow() {
         refreshInputSourceState(force: true)
-    }
-
-    func updateStatus(_ status: InputStatusSnapshot) {
-        self.status = status
     }
 
     private func seedKnownDevicesFromMappings() {
@@ -790,7 +710,7 @@ final class AppState: ObservableObject {
         if hasChanged {
             activeKeyboardDevice = detectedDevice
 
-            let keyboardLine = keyboardDescription(for: detectedDevice)
+            let keyboardLine = detectedDevice.displayName
             if status.activeKeyboard != keyboardLine {
                 status.activeKeyboard = keyboardLine
             }
@@ -834,10 +754,7 @@ final class AppState: ObservableObject {
         )
         detectedDevicesByKey[canonicalDeviceKey] = device
 
-        if !knownDeviceKeys.contains(canonicalDeviceKey) {
-            knownDeviceKeys.append(canonicalDeviceKey)
-            sortKnownDevices()
-        }
+        addKnownDevice(canonicalDeviceKey)
 
         return canonicalDeviceKey
     }
@@ -901,8 +818,7 @@ final class AppState: ObservableObject {
             return false
         }
 
-        let previousInputSourceId = freshCurrentInputSourceId
-        let targetSourceName = inputSourceDisplayName(for: targetInputSourceId)
+        let targetSourceName = inputSourceName(for: targetInputSourceId)
         let deviceName = deviceTitle(for: deviceKey)
         let triggerLabel: String = trigger.isNonModifierKeyDown ? "keyDown" : "stabilized"
 
@@ -916,12 +832,10 @@ final class AppState: ObservableObject {
         // (seen with some CJK input methods) must be retried on the next key,
         // not mistaken for the user picking the old source.
         endManualHold(appliedSourceId: currentInputSourceId == targetInputSourceId ? targetInputSourceId : nil)
-        previousInputSourceIdBeforeLastSwitch = previousInputSourceId
         lastAction = SwitchAction(
             timestamp: clock.now,
-            fromInputSourceId: previousInputSourceId,
+            fromInputSourceId: freshCurrentInputSourceId,
             toInputSourceId: targetInputSourceId,
-            deviceFingerprint: deviceKey.id,
             deviceDisplayName: deviceName
         )
         clearLastError()
@@ -932,7 +846,7 @@ final class AppState: ObservableObject {
     /// The input source changed since InputPilot last set it, so someone else
     /// chose it. Applies the user's policy; returns whether to switch anyway.
     private func shouldOverrideManualChange(to manualSourceId: String?) -> Bool {
-        let sourceName = manualSourceId.map(inputSourceDisplayName(for:)) ?? "your choice"
+        let sourceName = manualSourceId.map(inputSourceName(for:)) ?? "your choice"
 
         switch manualChangePolicy {
         case .revertOnNextKeyPress:
@@ -982,6 +896,15 @@ final class AppState: ObservableObject {
         evaluateSwitch(for: activeDeviceKey, eventKind: .deviceStabilized)
     }
 
+    private func addKnownDevice(_ deviceKey: KeyboardDeviceKey) {
+        guard !knownDeviceKeys.contains(deviceKey) else {
+            return
+        }
+
+        knownDeviceKeys.append(deviceKey)
+        sortKnownDevices()
+    }
+
     private func sortKnownDevices() {
         knownDeviceKeys.sort { lhs, rhs in
             let leftName = deviceTitle(for: lhs)
@@ -991,19 +914,7 @@ final class AppState: ObservableObject {
         }
     }
 
-    private func keyboardDescription(for device: ActiveKeyboardDevice) -> String {
-        if let productName = device.productName, !productName.isEmpty {
-            return productName
-        }
-
-        if device.isBuiltIn {
-            return "Built-in keyboard"
-        }
-
-        return "Keyboard (vendor \(KeyboardFingerprint.hardwareIdLabel(device.vendorId)), product \(KeyboardFingerprint.hardwareIdLabel(device.productId)))"
-    }
-
-    private func inputSourceDisplayName(for id: String) -> String {
+    func inputSourceName(for id: String) -> String {
         enabledInputSources.first(where: { $0.id == id })?.name
             ?? inputSourceService.installedInputSourceName(id: id)
             ?? id
@@ -1044,7 +955,7 @@ final class AppState: ObservableObject {
     }
 
     private func attemptSelectInputSource(id: String, reason: String) -> Bool {
-        let sourceName = inputSourceDisplayName(for: id)
+        let sourceName = inputSourceName(for: id)
         logInfo(category: "input-source", message: "Attempting \(reason): \(sourceName) (\(id)).")
 
         let didSelect = inputSourceService.selectInputSource(id: id)
@@ -1116,25 +1027,6 @@ final class AppState: ObservableObject {
         if isAutoSwitchActive {
             reevaluateActiveDevice()
         }
-    }
-
-    private func formattedTime(_ date: Date) -> String {
-        Self.pauseTimeFormatter.string(from: date)
-    }
-
-    private static let pauseTimeFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter
-    }()
-
-    private static func normalizedInputSourceId(_ inputSourceId: String?) -> String? {
-        guard let inputSourceId, !inputSourceId.isEmpty else {
-            return nil
-        }
-
-        return inputSourceId
     }
 
     private func debugLog(_ message: String) {

@@ -50,7 +50,6 @@ struct AppStateAutoSwitchTests {
         #expect(appState.activeKeyboardDevice == device)
         #expect(appState.lastAction?.fromInputSourceId == "com.apple.keylayout.German")
         #expect(appState.lastAction?.toInputSourceId == "com.apple.keylayout.US")
-        #expect(appState.previousInputSourceIdBeforeLastSwitch == "com.apple.keylayout.German")
     }
 
     @Test
@@ -100,7 +99,7 @@ struct AppStateAutoSwitchTests {
         ])
         #expect(appState.currentInputSourceId == "com.apple.keylayout.German")
         #expect(appState.lastAction == nil)
-        #expect(appState.previousInputSourceIdBeforeLastSwitch == nil)
+        #expect(!appState.canUndoLastSwitch)
     }
 
     @Test

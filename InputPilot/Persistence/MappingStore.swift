@@ -8,17 +8,6 @@ final class MappingStore: MappingStoring {
         let perDeviceFallbackInputSourceId: String?
     }
 
-    private struct LegacyFlatStoredMapping: Codable {
-        let vendorId: Int
-        let productId: Int
-        let transport: String?
-        let locationId: Int?
-        let isBuiltIn: Bool?
-        let productName: String?
-        let inputSourceId: String?
-        let perDeviceFallbackInputSourceId: String?
-    }
-
     private struct DeviceConfiguration {
         var mappingInputSourceId: String?
         var perDeviceFallbackInputSourceId: String?
@@ -26,7 +15,6 @@ final class MappingStore: MappingStoring {
 
     private let defaults: UserDefaults
     private let storageKey: String
-    private let migrationVersionKey: String
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     private let logger = Logger(subsystem: "com.lucagerlich.InputPilot", category: "MappingStore")
@@ -37,14 +25,10 @@ final class MappingStore: MappingStoring {
 
     init(
         defaults: UserDefaults = .standard,
-        storageKey: String = "keyboardDeviceInputSourceMappings",
-        migrationVersionKey: String = "keyboardDeviceInputSourceMappingsMigrationV2Completed"
+        storageKey: String = "keyboardDeviceInputSourceMappings"
     ) {
         self.defaults = defaults
         self.storageKey = storageKey
-        self.migrationVersionKey = migrationVersionKey
-
-        migrateToV2IfNeeded()
     }
 
     func getMapping(for deviceKey: KeyboardDeviceKey) -> String? {
@@ -54,7 +38,7 @@ final class MappingStore: MappingStoring {
     func setMapping(deviceKey: KeyboardDeviceKey, inputSourceId: String) {
         var configurations = loadConfigurations()
         var configuration = configurations[deviceKey] ?? DeviceConfiguration()
-        configuration.mappingInputSourceId = normalizedInputSourceId(inputSourceId)
+        configuration.mappingInputSourceId = InputSourceInfo.normalizedId(inputSourceId)
         configurations[deviceKey] = configuration
         saveConfigurations(configurations)
     }
@@ -66,7 +50,7 @@ final class MappingStore: MappingStoring {
     func setPerDeviceFallback(deviceKey: KeyboardDeviceKey, inputSourceId: String?) {
         var configurations = loadConfigurations()
         var configuration = configurations[deviceKey] ?? DeviceConfiguration()
-        configuration.perDeviceFallbackInputSourceId = normalizedInputSourceId(inputSourceId)
+        configuration.perDeviceFallbackInputSourceId = InputSourceInfo.normalizedId(inputSourceId)
         configurations[deviceKey] = configuration
         saveConfigurations(configurations)
     }
@@ -80,10 +64,6 @@ final class MappingStore: MappingStoring {
         configuration.mappingInputSourceId = nil
         configurations[deviceKey] = configuration
         saveConfigurations(configurations)
-    }
-
-    func allMappings() -> [KeyboardDeviceKey: String] {
-        loadConfigurations().compactMapValues(\.mappingInputSourceId)
     }
 
     func allKnownDeviceKeys() -> [KeyboardDeviceKey] {
@@ -132,8 +112,8 @@ final class MappingStore: MappingStoring {
         var configurations: [KeyboardDeviceKey: DeviceConfiguration] = [:]
         for entry in entries {
             let configuration = DeviceConfiguration(
-                mappingInputSourceId: normalizedInputSourceId(entry.inputSourceId),
-                perDeviceFallbackInputSourceId: normalizedInputSourceId(entry.perDeviceFallbackInputSourceId)
+                mappingInputSourceId: InputSourceInfo.normalizedId(entry.inputSourceId),
+                perDeviceFallbackInputSourceId: InputSourceInfo.normalizedId(entry.perDeviceFallbackInputSourceId)
             )
 
             if configuration.mappingInputSourceId != nil || configuration.perDeviceFallbackInputSourceId != nil {
@@ -147,23 +127,6 @@ final class MappingStore: MappingStoring {
     private func decodeStoredMappings(from data: Data) -> [StoredMapping]? {
         if let entries = try? decoder.decode([StoredMapping].self, from: data) {
             return entries
-        }
-
-        if let legacyEntries = try? decoder.decode([LegacyFlatStoredMapping].self, from: data) {
-            return legacyEntries.map { legacyEntry in
-                StoredMapping(
-                    deviceKey: KeyboardDeviceKey(
-                        vendorId: legacyEntry.vendorId,
-                        productId: legacyEntry.productId,
-                        transport: legacyEntry.transport,
-                        locationId: legacyEntry.locationId,
-                        isBuiltIn: legacyEntry.isBuiltIn ?? inferBuiltIn(transport: legacyEntry.transport),
-                        productName: legacyEntry.productName
-                    ),
-                    inputSourceId: legacyEntry.inputSourceId,
-                    perDeviceFallbackInputSourceId: legacyEntry.perDeviceFallbackInputSourceId
-                )
-            }
         }
 
         preserveCorruptedPayload(data)
@@ -184,8 +147,8 @@ final class MappingStore: MappingStoring {
     private func saveConfigurations(_ configurations: [KeyboardDeviceKey: DeviceConfiguration]) {
         let entries = configurations
             .compactMap { deviceKey, configuration -> StoredMapping? in
-                let mappingInputSourceId = normalizedInputSourceId(configuration.mappingInputSourceId)
-                let perDeviceFallbackInputSourceId = normalizedInputSourceId(configuration.perDeviceFallbackInputSourceId)
+                let mappingInputSourceId = InputSourceInfo.normalizedId(configuration.mappingInputSourceId)
+                let perDeviceFallbackInputSourceId = InputSourceInfo.normalizedId(configuration.perDeviceFallbackInputSourceId)
 
                 guard mappingInputSourceId != nil || perDeviceFallbackInputSourceId != nil else {
                     return nil
@@ -204,42 +167,5 @@ final class MappingStore: MappingStoring {
         }
 
         defaults.set(data, forKey: storageKey)
-    }
-
-    private func migrateToV2IfNeeded() {
-        guard defaults.bool(forKey: migrationVersionKey) == false else {
-            return
-        }
-
-        defer {
-            defaults.set(true, forKey: migrationVersionKey)
-        }
-
-        guard let data = defaults.data(forKey: storageKey),
-              let entries = decodeStoredMappings(from: data) else {
-            return
-        }
-
-        let configurations = configurations(from: entries)
-        saveConfigurations(configurations)
-    }
-
-    private func inferBuiltIn(transport: String?) -> Bool {
-        guard let normalizedTransport = KeyboardFingerprint.normalizedTransport(transport) else {
-            return false
-        }
-
-        return normalizedTransport.contains("internal")
-            || normalizedTransport == "spi"
-            || normalizedTransport == "i2c"
-            || normalizedTransport == "ps2"
-    }
-
-    private func normalizedInputSourceId(_ inputSourceId: String?) -> String? {
-        guard let inputSourceId, !inputSourceId.isEmpty else {
-            return nil
-        }
-
-        return inputSourceId
     }
 }

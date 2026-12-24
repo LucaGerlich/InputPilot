@@ -26,7 +26,6 @@ struct AppStateFailurePathTests {
         // so it must be gone before the permission is granted again.
         #expect(keyboardMonitor.stopCallCount > 0)
         #expect(appState.status.permissionStatus == .denied)
-        #expect(appState.permissionWarningMessage == "Input Monitoring permission is denied or was revoked.")
         #expect(appState.activeKeyboardDevice == nil)
         #expect(appState.status.activeKeyboard == "none")
     }
@@ -168,7 +167,6 @@ struct AppStateFailurePathTests {
 
         #expect(appState.lastAutoSwitchError != nil)
         #expect(appState.lastAction == nil)
-        #expect(appState.previousInputSourceIdBeforeLastSwitch == nil)
         #expect(appState.canUndoLastSwitch == false)
 
         // A failed switch must not arm the cooldown: the very next event retries.
@@ -305,7 +303,7 @@ struct AppStateFailurePathTests {
         }
 
         #expect(inputSourceService.selectCalls == ["com.apple.keylayout.US", "com.apple.keylayout.US"])
-        #expect(appState.previousInputSourceIdBeforeLastSwitch == "com.apple.keylayout.German")
+        #expect(appState.lastAction?.fromInputSourceId == "com.apple.keylayout.German")
     }
 
     @Test

@@ -192,10 +192,6 @@ final class MockMappingStore: MappingStoring {
         mappings.removeValue(forKey: deviceKey)
     }
 
-    func allMappings() -> [KeyboardDeviceKey: String] {
-        mappings
-    }
-
     func allKnownDeviceKeys() -> [KeyboardDeviceKey] {
         let keys = Set(mappings.keys).union(perDeviceFallbacks.keys)
         return Array(keys)

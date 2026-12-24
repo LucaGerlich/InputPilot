@@ -46,19 +46,7 @@ extension AppState {
     }
 
     func deviceTitle(for deviceKey: KeyboardDeviceKey) -> String {
-        if let detectedDevice = detectedDevicesByKey[deviceKey] {
-            return detectedDevice.displayName
-        }
-
-        if let productName = deviceKey.productName, !productName.isEmpty {
-            return productName
-        }
-
-        if deviceKey.isBuiltIn {
-            return "Built-in keyboard"
-        }
-
-        return "Keyboard (vendor \(KeyboardFingerprint.hardwareIdLabel(deviceKey.vendorId)), product \(KeyboardFingerprint.hardwareIdLabel(deviceKey.productId)))"
+        detectedDevicesByKey[deviceKey]?.displayName ?? deviceKey.fingerprint.displayName
     }
 
     func deviceSubtitle(for deviceKey: KeyboardDeviceKey) -> String {
@@ -83,19 +71,9 @@ extension AppState {
         return parts.joined(separator: " · ")
     }
 
-    func mappingConflictSourceName(for conflict: MappingConflict) -> String {
-        inputSourceName(for: conflict.mappedSourceId)
-    }
-
-    func mappingConflictReasonText(for conflict: MappingConflict) -> String {
-        conflict.reason.explanation
-    }
-
     /// "Paused until 14:32", with the date when it is not today.
     func pausedUntilText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.timeStyle = .short
-        formatter.dateStyle = Calendar.current.isDateInToday(date) ? .none : .medium
-        return "Paused until \(formatter.string(from: date))"
+        let isToday = Calendar.current.isDateInToday(date)
+        return "Paused until \(date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
     }
 }

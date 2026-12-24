@@ -58,6 +58,23 @@ struct AppStateDisplayTests {
     }
 
     @Test
+    func aKeyboardWithoutAnyIdHasOneNameEverywhere() async throws {
+        let (appState, monitor, _) = makeAppState(defaults: MemoryDefaults())
+
+        monitor.emit(ActiveKeyboardDevice(
+            vendorId: nil,
+            productId: nil,
+            productName: nil,
+            transport: nil,
+            locationId: nil
+        ))
+        await waitFor { appState.activeKeyboardTitle != nil }
+
+        #expect(appState.activeKeyboardTitle == "Unknown keyboard")
+        #expect(appState.activeKeyboardLine == "Typing on: Unknown keyboard")
+    }
+
+    @Test
     func statusLinesAvoidJargon() throws {
         let defaults = MemoryDefaults()
         let (appState, _, _) = makeAppState(defaults: defaults, access: kIOHIDAccessTypeUnknown)

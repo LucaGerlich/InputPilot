@@ -36,18 +36,6 @@ struct ActiveKeyboardDevice: Equatable {
     }
 
     var displayName: String {
-        if let productName, !productName.isEmpty {
-            return productName
-        }
-
-        if isBuiltIn {
-            return "Built-in keyboard"
-        }
-
-        guard vendorId != nil || productId != nil else {
-            return "Unknown keyboard"
-        }
-
-        return "Keyboard (vendor \(KeyboardFingerprint.hardwareIdLabel(vendorId)), product \(KeyboardFingerprint.hardwareIdLabel(productId)))"
+        fingerprint.displayName
     }
 }

@@ -44,13 +44,13 @@ struct SettingsView: View {
             ForEach(appState.mappingConflicts) { conflict in
                 VStack(alignment: .leading, spacing: 6) {
                     Label {
-                        Text("\(appState.deviceTitle(for: conflict.deviceKey)) → \(appState.mappingConflictSourceName(for: conflict))")
+                        Text("\(appState.deviceTitle(for: conflict.deviceKey)) → \(appState.inputSourceName(for: conflict.mappedSourceId))")
                     } icon: {
                         Image(systemName: "exclamationmark.triangle.fill")
                             .foregroundStyle(.orange)
                     }
 
-                    Text(appState.mappingConflictReasonText(for: conflict))
+                    Text(conflict.reason.explanation)
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
