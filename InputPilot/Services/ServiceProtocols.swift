@@ -3,7 +3,7 @@ import IOKit.hid
 
 protocol PermissionServicing: AnyObject {
     func checkInputMonitoring() -> IOHIDAccessType
-    func requestInputMonitoring() -> Bool
+    func requestInputMonitoring()
     var isGranted: Bool { get }
 }
 
@@ -21,7 +21,8 @@ protocol HIDKeyboardMonitoring: AnyObject {
 
 protocol InputSourceServicing: AnyObject {
     func listEnabledInputSources() -> [InputSourceInfo]
-    func listAllInputSources() -> [InputSourceInfo]
+    /// The name of an installed source, enabled or not.
+    func installedInputSourceName(id: String) -> String?
     func existsEnabledInputSource(id: String) -> Bool
     func currentInputSourceId() -> String?
     func selectInputSource(id: String) -> Bool

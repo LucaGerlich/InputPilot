@@ -22,7 +22,6 @@ final class AppState: ObservableObject {
     @Published private(set) var currentInputSourceId: String?
     @Published private(set) var currentInputSourceName: String?
     @Published private(set) var enabledInputSources: [InputSourceInfo] = []
-    @Published private(set) var allInputSources: [InputSourceInfo] = []
     @Published private(set) var knownDeviceKeys: [KeyboardDeviceKey] = []
     @Published private(set) var mappingConflicts: [MappingConflict] = []
     @Published private(set) var conflictFixTargetDeviceKey: KeyboardDeviceKey?
@@ -298,7 +297,7 @@ final class AppState: ObservableObject {
     }
 
     func requestInputMonitoringPermission() {
-        _ = permissionService.requestInputMonitoring()
+        permissionService.requestInputMonitoring()
         refreshPermissionStatus()
     }
 
@@ -623,18 +622,12 @@ final class AppState: ObservableObject {
         lastInputSourceRefreshAt = now
 
         let sources = inputSourceService.listEnabledInputSources()
-        let allSources = inputSourceService.listAllInputSources()
         let currentId = inputSourceService.currentInputSourceId()
-        let currentName = allSources.first(where: { $0.id == currentId })?.name
-            ?? sources.first(where: { $0.id == currentId })?.name
+        let currentName = sources.first(where: { $0.id == currentId })?.name
         let didEnabledSourcesChange = enabledInputSources != sources
 
         if didEnabledSourcesChange {
             enabledInputSources = sources
-        }
-
-        if allInputSources != allSources {
-            allInputSources = allSources
         }
 
         if currentInputSourceId != currentId {
@@ -994,7 +987,7 @@ final class AppState: ObservableObject {
 
     private func inputSourceDisplayName(for id: String) -> String {
         enabledInputSources.first(where: { $0.id == id })?.name
-            ?? allInputSources.first(where: { $0.id == id })?.name
+            ?? inputSourceService.installedInputSourceName(id: id)
             ?? id
     }
 

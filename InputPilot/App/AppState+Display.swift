@@ -13,7 +13,7 @@ extension AppState {
         }
 
         return monitorHasPartialAccess
-            ? "Keyboard detection: running, without a keyboard held by another app"
+            ? "Keyboard detection: running, but another app held a keyboard at launch"
             : "Keyboard detection: running"
     }
 

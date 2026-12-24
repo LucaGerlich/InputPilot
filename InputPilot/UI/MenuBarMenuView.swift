@@ -108,7 +108,7 @@ struct MenuBarMenuView: View {
             Text("Keyboard detection isn't running")
             relaunchButton
         } else if appState.monitorHasPartialAccess {
-            Text("A keyboard is held by another app – see Settings")
+            Text("Another app held a keyboard at launch – see Settings")
             relaunchButton
         }
     }

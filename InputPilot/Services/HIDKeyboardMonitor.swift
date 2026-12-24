@@ -33,6 +33,50 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
             return true
         }
 
+        // Kept after a failure: the caller retries every second, and each new
+        // manager that cannot open leaks Mach ports inside IOKit. A manager
+        // that was refused for lack of permission stays refused, so `stop()`
+        // has to drop it before a later grant can count.
+        let manager = self.manager ?? makeManager()
+        self.manager = manager
+
+        let openResult = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        let isPartialOpen = openResult == kIOReturnExclusiveAccess && allowsPartialOpen
+        guard openResult == kIOReturnSuccess || isPartialOpen else {
+            IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+            lastStartError = openResult
+            debugLog("Failed to start HID monitor. IOReturn=\(openResult)")
+            return false
+        }
+
+        lastStartError = isPartialOpen ? openResult : nil
+        self.isRunning = true
+        debugLog(isPartialOpen ? "HID monitor started without one or more held keyboards." : "HID monitor started.")
+        return true
+    }
+
+    func stop() {
+        guard let manager else {
+            return
+        }
+
+        IOHIDManagerRegisterInputValueCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
+        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), Self.runLoopMode)
+        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+
+        self.manager = nil
+        self.isRunning = false
+        self.onEvent = nil
+        self.onDeviceRemoved = nil
+        debugLog("HID monitor stopped.")
+    }
+
+    /// Common modes, so events still arrive while a menu, an alert or a save
+    /// panel of this app is open.
+    private static let runLoopMode = CFRunLoopMode.commonModes.rawValue
+
+    private func makeManager() -> IOHIDManager {
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let matching: [String: Any] = [
             kIOHIDDeviceUsagePageKey as String: Int(kHIDPage_GenericDesktop),
@@ -50,52 +94,8 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
             Self.deviceRemovalCallback,
             Unmanaged.passUnretained(self).toOpaque()
         )
-        IOHIDManagerScheduleWithRunLoop(
-            manager,
-            CFRunLoopGetMain(),
-            CFRunLoopMode.defaultMode.rawValue as CFString
-        )
-
-        let openResult = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-        let isPartialOpen = openResult == kIOReturnExclusiveAccess && allowsPartialOpen
-        guard openResult == kIOReturnSuccess || isPartialOpen else {
-            IOHIDManagerUnscheduleFromRunLoop(
-                manager,
-                CFRunLoopGetMain(),
-                CFRunLoopMode.defaultMode.rawValue as CFString
-            )
-            lastStartError = openResult
-            debugLog("Failed to start HID monitor. IOReturn=\(openResult)")
-            return false
-        }
-
-        lastStartError = isPartialOpen ? openResult : nil
-        self.manager = manager
-        self.isRunning = true
-        debugLog(isPartialOpen ? "HID monitor started without one or more held keyboards." : "HID monitor started.")
-        return true
-    }
-
-    func stop() {
-        guard let manager else {
-            isRunning = false
-            return
-        }
-
-        IOHIDManagerRegisterInputValueCallback(manager, nil, nil)
-        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
-        IOHIDManagerUnscheduleFromRunLoop(
-            manager,
-            CFRunLoopGetMain(),
-            CFRunLoopMode.defaultMode.rawValue as CFString
-        )
-        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
-
-        self.manager = nil
-        self.isRunning = false
-        self.onEvent = nil
-        self.onDeviceRemoved = nil
-        debugLog("HID monitor stopped.")
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), Self.runLoopMode)
+        return manager
     }
 
     deinit {
@@ -214,15 +214,15 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
 
         switch lastStartError {
         case kIOReturnNotPermitted:
-            return "HID monitor start blocked by macOS permissions/sandbox (kIOReturnNotPermitted)."
+            return "macOS applies Input Monitoring only to a fresh start. Relaunch InputPilot."
         case kIOReturnNotPrivileged:
             return "HID monitor start blocked: process is not privileged (kIOReturnNotPrivileged)."
         case kIOReturnNoDevice:
             return "No matching keyboard HID device available."
         case kIOReturnExclusiveAccess:
-            // A running manager never re-opens a keyboard that is released
-            // later, hence the relaunch.
-            return "Another app, such as Karabiner-Elements, has exclusive access to a keyboard, so InputPilot cannot tell when you type on it. In Karabiner-Elements → Devices, turn off \u{201C}Modify events\u{201D} for each keyboard InputPilot should tell apart, then relaunch InputPilot."
+            // Known only from the start: macOS does not report a keyboard that
+            // is taken or released while the monitor runs.
+            return "When InputPilot started, another app, such as Karabiner-Elements, had exclusive access to a keyboard, so InputPilot cannot tell when you type on it. In Karabiner-Elements → Devices, turn off \u{201C}Modify events\u{201D} for each keyboard InputPilot should tell apart, then relaunch InputPilot."
         default:
             return "HID monitor start failed with IOReturn \(lastStartError)."
         }

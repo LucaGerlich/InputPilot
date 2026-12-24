@@ -60,10 +60,9 @@ final class MockPermissionService: PermissionServicing {
         accessType
     }
 
-    func requestInputMonitoring() -> Bool {
+    func requestInputMonitoring() {
         requestCount += 1
         accessType = kIOHIDAccessTypeGranted
-        return true
     }
 
     var isGranted: Bool {
@@ -127,7 +126,8 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
 @MainActor
 final class MockInputSourceService: InputSourceServicing {
     var enabledSources: [InputSourceInfo] = []
-    var allSources: [InputSourceInfo] = []
+    /// Installed but not enabled, like a layout removed in System Settings.
+    var disabledSourceNames: [String: String] = [:]
     var currentInputSourceIdValue: String?
     var selectInputSourceResult = true
     /// False models TIS reporting success without the source actually
@@ -139,12 +139,8 @@ final class MockInputSourceService: InputSourceServicing {
         enabledSources
     }
 
-    func listAllInputSources() -> [InputSourceInfo] {
-        if allSources.isEmpty {
-            return enabledSources
-        }
-
-        return allSources
+    func installedInputSourceName(id: String) -> String? {
+        enabledSources.first(where: { $0.id == id })?.name ?? disabledSourceNames[id]
     }
 
     func existsEnabledInputSource(id: String) -> Bool {

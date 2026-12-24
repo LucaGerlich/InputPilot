@@ -436,7 +436,7 @@ struct AppStateFailurePathTests {
         // permission reads as granted, but HID still refuses until relaunch.
         let keyboardMonitor = MockHIDKeyboardMonitor()
         keyboardMonitor.startResult = false
-        keyboardMonitor.lastStartErrorMessage = "HID monitor start blocked by macOS permissions/sandbox (kIOReturnNotPermitted)."
+        keyboardMonitor.lastStartErrorMessage = "macOS applies Input Monitoring only to a fresh start. Relaunch InputPilot."
 
         let appState = AppState(
             permissionService: MockPermissionService(accessType: kIOHIDAccessTypeGranted),

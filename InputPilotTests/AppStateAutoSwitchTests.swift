@@ -334,10 +334,7 @@ struct AppStateAutoSwitchTests {
         inputSourceService.enabledSources = [
             InputSourceInfo(id: "com.apple.keylayout.US", name: "U.S.", isSelectable: true)
         ]
-        inputSourceService.allSources = [
-            InputSourceInfo(id: "com.apple.keylayout.US", name: "U.S.", isSelectable: true),
-            InputSourceInfo(id: mappedSource, name: "German", isSelectable: true)
-        ]
+        inputSourceService.disabledSourceNames = [mappedSource: "German"]
         inputSourceService.currentInputSourceIdValue = "com.apple.keylayout.US"
 
         let mappingStore = MockMappingStore()
@@ -355,6 +352,7 @@ struct AppStateAutoSwitchTests {
         #expect(appState.mappingConflicts.count == 1)
         #expect(appState.mappingConflicts.first?.deviceKey == conflictedDevice)
         #expect(appState.mappingConflicts.first?.mappedSourceId == mappedSource)
+        #expect(appState.inputSourceName(for: mappedSource) == "German")
 
         inputSourceService.enabledSources.append(
             InputSourceInfo(id: mappedSource, name: "German", isSelectable: true)

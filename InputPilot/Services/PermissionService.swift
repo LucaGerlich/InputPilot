@@ -6,8 +6,12 @@ final class PermissionService: PermissionServicing {
         IOHIDCheckAccess(kIOHIDRequestTypeListenEvent)
     }
 
-    func requestInputMonitoring() -> Bool {
-        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+    /// IOHIDRequestAccess waits for the answer, so it must not run on the main
+    /// thread. The permission poll picks the answer up.
+    func requestInputMonitoring() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+        }
     }
 
     var isGranted: Bool {
