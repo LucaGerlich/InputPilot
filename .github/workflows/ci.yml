@@ -31,3 +31,14 @@ jobs:
             -destination 'platform=macOS' \
             CODE_SIGN_IDENTITY=- \
             build test
+
+      # Tests run in Debug. This is the configuration users get, for both
+      # architectures.
+      - name: Build Release
+        run: |
+          xcodebuild -project InputPilot.xcodeproj \
+            -scheme InputPilot \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            CODE_SIGN_IDENTITY=- \
+            build
