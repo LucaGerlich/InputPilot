@@ -61,6 +61,8 @@ final class AppState: ObservableObject {
     /// means someone else chose it. Nil: nothing to compare against, so the
     /// next switch goes ahead.
     private var lastAppliedSourceId: String?
+    /// The source kept under `.keepUntilSwitchBack`, while it is kept.
+    private var heldSourceId: String?
     private(set) var activeDeviceKey: KeyboardDeviceKey?
     private var lastSwitchingDeviceKey: KeyboardDeviceKey?
 
@@ -321,9 +323,9 @@ final class AppState: ObservableObject {
             try payload.write(to: url, atomically: true, encoding: .utf8)
             logInfo(category: "debug", message: "Exported debug log to \(url.lastPathComponent).")
         } catch {
-            let message = "Debug log export failed: \(error.localizedDescription)"
-            logError(category: "debug", message: message)
-            recordFailure(message)
+            // Shown at the top of the log window being exported from. Not a
+            // switching error, so it must not replace one in the menu.
+            logError(category: "debug", message: "Debug log export failed: \(error.localizedDescription)")
         }
     }
 
@@ -376,9 +378,10 @@ final class AppState: ObservableObject {
 
         manualChangePolicy = policy
         appSettingsStore.set(policy.rawValue, forKey: Self.manualChangePolicyDefaultsKey)
-        recordAction("When you change the input source yourself: \(policy.title.lowercased()).")
+        recordAction("When you change the input source yourself: \u{201C}\(policy.title)\u{201D}.")
         // Applies from the next key press. Re-evaluating here would switch away
         // from the layout the user is holding the moment they touch the picker.
+        heldSourceId = nil
         if manualHoldDescription != nil {
             manualHoldDescription = nil
         }
@@ -403,7 +406,7 @@ final class AppState: ObservableObject {
 
         pauseUntil = nil
         appSettingsStore.set(Optional<Date>.none, forKey: Self.pauseUntilDefaultsKey)
-        recordAction("Auto-switch resumed.")
+        recordAction("Pause ended.")
 
         if isAutoSwitchActive {
             reevaluateActiveDevice()
@@ -482,6 +485,7 @@ final class AppState: ObservableObject {
         } else {
             recordAction("Global fallback cleared.")
         }
+        clearLastError()
 
         reevaluateActiveDevice()
     }
@@ -514,8 +518,7 @@ final class AppState: ObservableObject {
 
         refreshMappingConflicts(usingEnabledSources: enabledInputSources)
 
-        if let activeKeyboardDevice,
-           isCurrentActiveDeviceRepresented(by: deviceKey, activeKeyboardDevice: activeKeyboardDevice) {
+        if deviceKey == activeDeviceKey {
             reevaluateActiveDevice()
         }
     }
@@ -536,8 +539,7 @@ final class AppState: ObservableObject {
         }
         clearLastError()
 
-        if let activeKeyboardDevice,
-           isCurrentActiveDeviceRepresented(by: deviceKey, activeKeyboardDevice: activeKeyboardDevice) {
+        if deviceKey == activeDeviceKey {
             reevaluateActiveDevice()
         }
     }
@@ -547,6 +549,9 @@ final class AppState: ObservableObject {
         mappingStore.setPerDeviceFallback(deviceKey: deviceKey, inputSourceId: nil)
         detectedDevicesByKey.removeValue(forKey: deviceKey)
         knownDeviceKeys.removeAll { $0 == deviceKey }
+        if deviceKey == activeDeviceKey {
+            clearActiveKeyboardDevice()
+        }
         if conflictFixTargetDeviceKey == deviceKey {
             conflictFixTargetDeviceKey = nil
         }
@@ -686,8 +691,11 @@ final class AppState: ObservableObject {
 
     private func updateKeyboardMonitoringState() {
         guard isInputMonitoringGranted else {
-            if hidKeyboardMonitor.isRunning {
-                hidKeyboardMonitor.stop()
+            let wasRunning = hidKeyboardMonitor.isRunning
+            // Also when it never ran: a HID manager that was refused stays
+            // refused, so the next grant has to start with a new one.
+            hidKeyboardMonitor.stop()
+            if wasRunning {
                 debugLog("Stopped HID monitor because permission is not granted.")
                 logWarn(category: "hid-monitor", message: "HID monitor stopped because permission is not granted.")
             }
@@ -810,6 +818,7 @@ final class AppState: ObservableObject {
         let canonicalDeviceKey = DeviceKeyResolver.canonicalKey(
             for: observedDeviceKey,
             among: knownDeviceKeys,
+            lastSeen: detectedDevicesByKey,
             connectedDevices: { [hidKeyboardMonitor] in hidKeyboardMonitor.connectedDevices() }
         )
         detectedDevicesByKey[canonicalDeviceKey] = device
@@ -829,8 +838,9 @@ final class AppState: ObservableObject {
         let currentSourceId = inputSourceService.currentInputSourceId()
 
         // Already on this keyboard's source, whoever selected it: nothing is
-        // being held against the user any more.
-        if let targetInputSourceId, currentSourceId == targetInputSourceId {
+        // being held against the user any more. Except with two layouts, where
+        // the source held on one keyboard is the other keyboard's own.
+        if let targetInputSourceId, currentSourceId == targetInputSourceId, currentSourceId != heldSourceId {
             endManualHold(appliedSourceId: currentSourceId)
         }
 
@@ -862,11 +872,7 @@ final class AppState: ObservableObject {
             return false
         }
 
-        guard let activeKeyboardDevice else {
-            return false
-        }
-
-        guard isCurrentActiveDeviceRepresented(by: deviceKey, activeKeyboardDevice: activeKeyboardDevice) else {
+        guard deviceKey == activeDeviceKey else {
             return false
         }
 
@@ -924,6 +930,7 @@ final class AppState: ObservableObject {
             beginManualHold("Keeping \(sourceName) until you switch keyboards.")
             return false
         case .keepUntilSwitchBack:
+            heldSourceId = manualSourceId
             beginManualHold("Keeping \(sourceName) until you switch back yourself.")
             return false
         case .turnOffAutoSwitch:
@@ -947,6 +954,7 @@ final class AppState: ObservableObject {
 
     private func endManualHold(appliedSourceId: String?) {
         lastAppliedSourceId = appliedSourceId
+        heldSourceId = nil
         if manualHoldDescription != nil {
             manualHoldDescription = nil
         }
@@ -967,7 +975,8 @@ final class AppState: ObservableObject {
         knownDeviceKeys.sort { lhs, rhs in
             let leftName = deviceTitle(for: lhs)
             let rightName = deviceTitle(for: rhs)
-            return leftName.localizedCaseInsensitiveCompare(rightName) == .orderedAscending
+            let order = leftName.localizedCaseInsensitiveCompare(rightName)
+            return order == .orderedSame ? lhs.id < rhs.id : order == .orderedAscending
         }
     }
 
@@ -989,50 +998,16 @@ final class AppState: ObservableObject {
             ?? id
     }
 
+    /// The keyboard's mapping, its own fallback, then the global one - the
+    /// first that is still enabled.
     func resolvedTargetInputSourceId(for deviceKey: KeyboardDeviceKey) -> String? {
-        if let mappedInputSourceId = resolvedConfiguredInputSourceId(
-            for: deviceKey,
-            sourceFor: mappingStore.getMapping(for:)
-        ) {
-            return mappedInputSourceId
-        }
-
-        if let perDeviceFallbackInputSourceId = resolvedConfiguredInputSourceId(
-            for: deviceKey,
-            sourceFor: mappingStore.getPerDeviceFallback(for:)
-        ) {
-            return perDeviceFallbackInputSourceId
-        }
-
-        if let globalFallbackInputSourceId,
-           inputSourceService.existsEnabledInputSource(id: globalFallbackInputSourceId) {
-            return globalFallbackInputSourceId
-        }
-
-        return nil
-    }
-
-    private func resolvedConfiguredInputSourceId(
-        for deviceKey: KeyboardDeviceKey,
-        sourceFor: (KeyboardDeviceKey) -> String?
-    ) -> String? {
-        DeviceKeyResolver.configuredInputSourceId(
-            for: deviceKey,
-            knownKeys: mappingStore.allKnownDeviceKeys(),
-            sourceFor: sourceFor,
-            isEnabled: inputSourceService.existsEnabledInputSource(id:)
-        )
-    }
-
-    private func isCurrentActiveDeviceRepresented(
-        by deviceKey: KeyboardDeviceKey,
-        activeKeyboardDevice: ActiveKeyboardDevice
-    ) -> Bool {
-        DeviceKeyResolver.isActiveDevice(
-            KeyboardDeviceKey(device: activeKeyboardDevice),
-            representedBy: deviceKey,
-            knownKeys: knownDeviceKeys
-        )
+        [
+            mappingStore.getMapping(for: deviceKey),
+            mappingStore.getPerDeviceFallback(for: deviceKey),
+            globalFallbackInputSourceId
+        ]
+        .compactMap { $0 }
+        .first(where: inputSourceService.existsEnabledInputSource(id:))
     }
 
     private func refreshMappingConflicts(usingEnabledSources sources: [InputSourceInfo]) {
@@ -1125,7 +1100,7 @@ final class AppState: ObservableObject {
 
         self.pauseUntil = nil
         appSettingsStore.set(Optional<Date>.none, forKey: Self.pauseUntilDefaultsKey)
-        recordAction("Pause expired. Auto-switch active.")
+        recordAction("Pause ended.")
 
         if isAutoSwitchActive {
             reevaluateActiveDevice()

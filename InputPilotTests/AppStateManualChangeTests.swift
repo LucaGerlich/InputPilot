@@ -86,6 +86,58 @@ struct AppStateManualChangeTests {
     }
 
     @Test
+    func keepUntilSwitchBackSurvivesTheOtherKeyboardWithOnlyTwoLayouts() async throws {
+        let clock = ImmediateClock()
+        let harness = makeHarness(defaults: MemoryDefaults(), clock: clock, policy: .keepUntilSwitchBack)
+        harness.monitor.emit(macBook)
+        await waitFor { harness.sources.selectCalls == [us] }
+
+        // The layout picked by hand on the MacBook is the Keychron's own.
+        clock.advance(by: .seconds(2))
+        harness.sources.currentInputSourceIdValue = german
+        harness.monitor.emit(macBook)
+        await waitFor { harness.appState.manualHoldDescription != nil }
+
+        harness.monitor.emit(keychron)
+        await waitFor { harness.appState.activeKeyboardDevice == keychron }
+        harness.monitor.emit(macBook)
+        await settle()
+        #expect(harness.sources.selectCalls == [us])
+        #expect(harness.appState.manualHoldDescription != nil)
+
+        // Switching back by hand ends the hold.
+        harness.sources.currentInputSourceIdValue = us
+        harness.monitor.emit(macBook)
+        await waitFor { harness.appState.manualHoldDescription == nil }
+    }
+
+    @Test
+    func goingBackToTheFirstKeyboardDropsAWaitingSwitch() async throws {
+        let clock = ControlledClock()
+        let harness = makeHarness(defaults: MemoryDefaults(), clock: clock)
+        harness.monitor.emit(macBook)
+        await waitFor { clock.pendingSleeperCount == 1 }
+        clock.advance(by: .milliseconds(400))
+        await waitFor { harness.sources.selectCalls == [us] }
+
+        harness.monitor.emit(keychron)
+        await waitFor { clock.pendingSleeperCount == 1 }
+        harness.monitor.emit(macBook)
+        await waitFor { harness.appState.activeKeyboardDevice == macBook }
+        clock.advance(by: .seconds(2))
+        await settle()
+
+        #expect(harness.sources.selectCalls == [us])
+    }
+
+    @Test
+    func thePolicyIsQuotedAsSettingsShowsIt() {
+        let harness = makeHarness(defaults: MemoryDefaults(), clock: ImmediateClock(), policy: .keepUntilSwitchBack)
+
+        #expect(harness.appState.lastAutoSwitchAction.contains(ManualChangePolicy.keepUntilSwitchBack.title))
+    }
+
+    @Test
     func revertPolicySwitchesBackOnTheNextKeyPress() async throws {
         let defaults = MemoryDefaults()
         let clock = ImmediateClock()

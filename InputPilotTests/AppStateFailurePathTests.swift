@@ -22,6 +22,9 @@ struct AppStateFailurePathTests {
         )
 
         #expect(!keyboardMonitor.isRunning)
+        // Even if it never ran: a manager that was refused once stays refused,
+        // so it must be gone before the permission is granted again.
+        #expect(keyboardMonitor.stopCallCount > 0)
         #expect(appState.status.permissionStatus == .denied)
         #expect(appState.permissionWarningMessage == "Input Monitoring permission is denied or was revoked.")
         #expect(appState.activeKeyboardDevice == nil)

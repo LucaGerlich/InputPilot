@@ -11,6 +11,7 @@ struct DeviceKeyResolverTests {
         let key = DeviceKeyResolver.canonicalKey(
             for: KeyboardDeviceKey(device: second),
             among: [KeyboardDeviceKey(device: first)],
+            lastSeen: [:],
             connectedDevices: { [first, second] }
         )
 
@@ -25,6 +26,7 @@ struct DeviceKeyResolverTests {
         let key = DeviceKeyResolver.canonicalKey(
             for: KeyboardDeviceKey(device: moved),
             among: [known],
+            lastSeen: [:],
             connectedDevices: { [moved] }
         )
 
@@ -46,6 +48,7 @@ struct DeviceKeyResolverTests {
         let key = DeviceKeyResolver.canonicalKey(
             for: KeyboardDeviceKey(device: moved),
             among: [known],
+            lastSeen: [:],
             connectedDevices: { [moved, otherModel] }
         )
 
@@ -60,6 +63,7 @@ struct DeviceKeyResolverTests {
         let key = DeviceKeyResolver.canonicalKey(
             for: KeyboardDeviceKey(device: observed),
             among: [known],
+            lastSeen: [:],
             connectedDevices: { [observed] }
         )
 
@@ -75,6 +79,7 @@ struct DeviceKeyResolverTests {
         let key = DeviceKeyResolver.canonicalKey(
             for: KeyboardDeviceKey(device: moved),
             among: [stayed, vacated],
+            lastSeen: [:],
             connectedDevices: { [magicKeyboard(at: 100), moved] }
         )
 

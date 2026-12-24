@@ -85,6 +85,7 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
     var isRunning = false
     var lastStartErrorMessage: String?
     private(set) var startCallCount = 0
+    private(set) var stopCallCount = 0
 
     @discardableResult
     func start(onEvent: @escaping (ActiveKeyboardDevice, KeyboardEventKind) -> Void) -> Bool {
@@ -106,6 +107,7 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
     }
 
     func stop() {
+        stopCallCount += 1
         isRunning = false
     }
 

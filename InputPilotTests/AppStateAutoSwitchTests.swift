@@ -515,12 +515,12 @@ struct AppStateAutoSwitchTests {
         await waitFor { appState.knownDeviceKeys.count == 2 }
         #expect(appState.knownDeviceKeys.count == 2)
 
-        // Until it has its own mapping, the second keyboard inherits the first's.
         appState.setMapping(for: KeyboardDeviceKey(device: usKeyboard), inputSourceId: "com.apple.keylayout.US")
-        keyboardMonitor.emit(germanKeyboard)
+        keyboardMonitor.emit(usKeyboard)
         await waitFor { inputSourceService.selectCalls.count == 1 }
-        #expect(inputSourceService.selectCalls == ["com.apple.keylayout.US"])
 
+        keyboardMonitor.emit(germanKeyboard)
+        await waitFor { appState.activeKeyboardDevice == germanKeyboard }
         clock.advance(by: .seconds(2))
         appState.setMapping(for: KeyboardDeviceKey(device: germanKeyboard), inputSourceId: "com.apple.keylayout.German")
         await waitFor { inputSourceService.selectCalls.count == 2 }

@@ -51,10 +51,6 @@ final class SwitchController {
             return
         }
 
-        guard !isInCooldown else {
-            return
-        }
-
         if var pendingSwitch, pendingSwitch.device == device {
             pendingSwitch.mapping = mapping
             pendingSwitch.sawNonModifierKeyDown = pendingSwitch.sawNonModifierKeyDown || eventKind.isNonModifierKeyDown
@@ -68,13 +64,16 @@ final class SwitchController {
             sawNonModifierKeyDown: eventKind.isNonModifierKeyDown
         )
 
+        // Inside the cooldown a switch waits for its end. Dropping it would
+        // leave the wrong layout until the next key press.
+        let delay = max(debounceMilliseconds, remainingCooldownMilliseconds)
         debounceTask?.cancel()
         debounceTask = Task { [weak self] in
             guard let self else {
                 return
             }
 
-            try? await self.clock.sleep(for: .milliseconds(self.debounceMilliseconds))
+            try? await self.clock.sleep(for: .milliseconds(delay))
             guard !Task.isCancelled else {
                 return
             }
@@ -92,12 +91,14 @@ final class SwitchController {
         cooldownUntil = nil
     }
 
-    private var isInCooldown: Bool {
+    /// Never more than one full cooldown, even if the clock was set back.
+    private var remainingCooldownMilliseconds: Int {
         guard let cooldownUntil else {
-            return false
+            return 0
         }
 
-        return clock.now < cooldownUntil
+        let remaining = (cooldownUntil.timeIntervalSince(clock.now) * 1000).rounded(.up)
+        return Int(min(remaining, Double(cooldownMilliseconds)))
     }
 
     private func clearPending(for device: KeyboardDeviceKey) {
@@ -117,10 +118,6 @@ final class SwitchController {
 
         self.pendingSwitch = nil
         debounceTask = nil
-
-        guard !isInCooldown else {
-            return
-        }
 
         let trigger: KeyboardEventKind = pendingSwitch.sawNonModifierKeyDown
             ? .keyDown(isModifier: false)

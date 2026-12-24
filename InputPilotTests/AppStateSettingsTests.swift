@@ -75,4 +75,51 @@ struct AppStateSettingsTests {
 
         #expect(appState.activeKeyboardDevice == keyboard)
     }
+
+    @Test
+    func forgettingTheKeyboardInUseClearsItFromTheMenu() async {
+        let appState = rig.launch()
+        rig.monitor.emit(keyboard)
+        await waitFor { appState.canUseCurrentSourceForActiveDevice }
+
+        appState.forgetDevice(KeyboardDeviceKey(device: keyboard))
+
+        #expect(appState.activeKeyboardTitle == nil)
+        #expect(!appState.canUseCurrentSourceForActiveDevice)
+    }
+
+    @Test
+    func anEndedPauseDoesNotClaimSwitchingIsOnWhileItIsOff() async {
+        let clock = ImmediateClock()
+        let appState = rig.launch(clock: clock)
+        appState.pause(minutes: 15)
+        appState.setAutoSwitchEnabled(false)
+
+        clock.advance(by: .seconds(16 * 60))
+        await waitFor { appState.pauseUntil == nil }
+        #expect(appState.lastAutoSwitchAction == "Pause ended.")
+    }
+
+    @Test
+    func settingTheGlobalFallbackClearsAnEarlierError() {
+        let appState = rig.launch()
+        rig.sources.currentInputSourceIdValue = "com.apple.keylayout.Removed"
+        appState.refreshInputSourcesNow()
+        appState.useCurrentInputSourceAsGlobalFallback()
+        #expect(appState.lastAutoSwitchError != nil)
+
+        appState.setGlobalFallbackInputSourceId(AppStateRig.us)
+
+        #expect(appState.lastAutoSwitchError == nil)
+    }
+
+    @Test
+    func aFailedLogExportIsLoggedButIsNotASwitchingError() {
+        let appState = rig.launch()
+
+        appState.exportDebugLog(to: URL(fileURLWithPath: "/nonexistent/log.txt"))
+
+        #expect(appState.debugLogEntries.last?.level == .error)
+        #expect(appState.lastAutoSwitchError == nil)
+    }
 }
