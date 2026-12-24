@@ -77,6 +77,7 @@ final class MockHIDKeyboardMonitor: HIDKeyboardMonitoring {
     var onDeviceRemoved: ((ActiveKeyboardDevice) -> Void)?
     var connected: [ActiveKeyboardDevice] = []
     var allowsPartialOpen = false
+    var ignoresFunctionKeys = false
     /// Models IOHIDManagerOpen returning kIOReturnExclusiveAccess because
     /// another app (Karabiner-Elements) holds one of the keyboards.
     var exclusiveAccessMessage: String?

@@ -18,6 +18,9 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
     /// unordered set, so right after a fresh grant this error could mask the
     /// permission failure that a relaunch fixes.
     var allowsPartialOpen = false
+    /// F1-F12 never produce text, and on Apple keyboards they include the
+    /// brightness and volume keys. Ignored, they never reach `onEvent`.
+    var ignoresFunctionKeys = false
     private(set) var lastStartError: IOReturn?
 
 #if DEBUG
@@ -121,6 +124,9 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
             return
         }
         let usage = IOHIDElementGetUsage(element)
+        guard !Self.isIgnored(usage, ignoringFunctionKeys: ignoresFunctionKeys) else {
+            return
+        }
 
         let device = IOHIDElementGetDevice(element)
         onEvent?(makeActiveDevice(from: device), .keyDown(isModifier: Self.isModifierUsage(usage)))
@@ -181,6 +187,11 @@ final class HIDKeyboardMonitor: HIDKeyboardMonitoring {
         // 0x3F on this page is F6, not Fn: Fn/Globe arrives on Apple's vendor
         // page and is already filtered out before this is called.
         return (leftControl...rightGUI).contains(usage)
+    }
+
+    static func isIgnored(_ usage: UInt32, ignoringFunctionKeys: Bool) -> Bool {
+        ignoringFunctionKeys
+            && (UInt32(kHIDUsage_KeyboardF1)...UInt32(kHIDUsage_KeyboardF12)).contains(usage)
     }
 
     private static let inputValueCallback: IOHIDValueCallback = { context, _, _, value in

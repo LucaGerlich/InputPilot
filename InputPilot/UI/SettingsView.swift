@@ -149,10 +149,18 @@ struct SettingsView: View {
                     set: { appState.setSwitchOnModifierOnlyKeys($0) }
                 )
             )
+
+            Toggle(
+                "Ignore F1\u{2013}F12",
+                isOn: Binding(
+                    get: { appState.ignoreFunctionKeys },
+                    set: { appState.setIgnoreFunctionKeys($0) }
+                )
+            )
         } header: {
             Text("Switching")
         } footer: {
-            Text("A change counts as yours when anything but InputPilot makes it: ⌃Space, the input menu, Undo, or macOS's own \u{201C}Automatically switch to a document's input source\u{201D}. A lone Shift, Control, Option, or Command press only switches when modifier-only switching is on; any other key, including the Tab in Cmd+Tab, counts as typing on that keyboard.")
+            Text("A change counts as yours when anything but InputPilot makes it: ⌃Space, the input menu, Undo, or macOS's own \u{201C}Automatically switch to a document's input source\u{201D}. A lone Shift, Control, Option, or Command press only switches when modifier-only switching is on. On Apple keyboards F1\u{2013}F12 include the brightness and volume keys. Any other key, including the Tab in Cmd+Tab, counts as typing on that keyboard.")
         }
     }
 

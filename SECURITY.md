@@ -9,14 +9,14 @@ To decide which input source to activate, InputPilot needs to know **which keybo
 - the device that sent it (vendor ID, product ID, transport, product name, location)
 - whether the key was a modifier
 
-Nothing else leaves that callback. The key's usage code is read inside it, solely to decide whether the key was a modifier. It exists only as a local constant within the callback and is gone when the callback returns — it is never kept in a property, stored, logged or transmitted, and no character or typed text is derived from it anywhere in the app.
+Nothing else leaves that callback. The key's usage code is read inside it, solely to decide whether the key was a modifier and, while **Ignore F1–F12** is on, to drop those twelve keys. It exists only as a local constant within the callback and is gone when the callback returns — it is never kept in a property, stored, logged or transmitted, and no character or typed text is derived from it anywhere in the app.
 
 ## What InputPilot stores
 
 Settings and keyboard mappings live in `UserDefaults` (`com.lucagerlich.InputPilot`):
 
 - for each keyboard you have mapped or given a fallback: its identifiers (vendor ID, product ID, transport, product name, location) and the input source mapped to it
-- your fallbacks, the auto-switch, modifier-only and manual-change settings, the pause timestamp, and whether the first run is finished
+- your fallbacks, the auto-switch, modifier-only, F-key and manual-change settings, the pause timestamp, and whether the first run is finished
 - a schema migration flag
 - only if stored mappings ever fail to decode: a `.corrupted` backup of that data, so it is not lost
 

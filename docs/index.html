@@ -201,7 +201,7 @@
     "Keeps an input source you pick yourself until you switch keyboards, or as configured",
     "Opens at login",
     "Debounce and cooldown prevent layout flapping",
-    "Reads the source device and a modifier flag; the key's usage code is checked only to detect modifiers and is never stored, logged or transmitted",
+    "Reads the source device and a modifier flag; the key's usage code is checked only to detect modifiers and to skip F1–F12, and is never stored, logged or transmitted",
     "No telemetry, no analytics, no crash reporting"
    ],
    "offers": {
@@ -520,7 +520,7 @@
 		<div class="step">
 			<div class="n">03</div>
 			<h3>Forget about it</h3>
-			<p>A 400 ms debounce and a 1.5 s cooldown keep it from flapping. A lone modifier press (⇧, ⌘, ⌥, ⌃) is ignored; any other key — including the Tab in ⌘-Tab — counts as typing on that keyboard.</p>
+			<p>A 400 ms debounce and a 1.5 s cooldown keep it from flapping. A lone modifier press (⇧, ⌘, ⌥, ⌃) is ignored, and so are F1–F12, which on Apple keyboards include brightness and volume; any other key — including the Tab in ⌘-Tab — counts as typing on that keyboard.</p>
 		</div>
 	</div>
 </section>
@@ -532,7 +532,7 @@
 		<p style="margin:0"><b>It looks at which keyboard sent a key press. It never records what you type.</b></p>
 		<ul class="checks">
 			<li>The HID callback takes two things from each event: <b>the device that sent it</b>, and <b>whether the key was a modifier</b>. Nothing else.</li>
-			<li>The key's usage code is read only to decide whether it was a modifier, then discarded. It is never stored, logged or transmitted, and no character or text is ever derived from it.</li>
+			<li>The key's usage code is read only to decide whether it was a modifier or one of F1–F12 (ignored by default), then discarded. It is never stored, logged or transmitted, and no character or text is ever derived from it.</li>
 			<li>The only network traffic is Sparkle's update check — automatically once a day, and when you ask — and the download of any update you accept. <b>No telemetry, no analytics, no crash reporter.</b></li>
 			<li>The source is public: about 3,900 lines of Swift, plus Sparkle, the open-source updater it ships with. The keyboard handling is 15 lines and reads in a minute.</li>
 		</ul>

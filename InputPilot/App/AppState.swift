@@ -11,6 +11,7 @@ import OSLog
 final class AppState: ObservableObject {
     private static let autoSwitchEnabledDefaultsKey = "autoSwitchEnabled"
     private static let switchOnModifierOnlyKeysDefaultsKey = "switchOnModifierOnlyKeys"
+    private static let ignoreFunctionKeysDefaultsKey = "ignoreFunctionKeys"
     private static let pauseUntilDefaultsKey = "autoSwitchPauseUntil"
     private static let globalFallbackInputSourceIdDefaultsKey = "globalFallbackInputSourceId"
     private static let manualChangePolicyDefaultsKey = "manualChangePolicy"
@@ -28,6 +29,7 @@ final class AppState: ObservableObject {
     @Published private(set) var globalFallbackInputSourceId: String?
     @Published private(set) var autoSwitchEnabled: Bool
     @Published private(set) var switchOnModifierOnlyKeys: Bool
+    @Published private(set) var ignoreFunctionKeys: Bool
     @Published private(set) var pauseUntil: Date?
     @Published private(set) var manualChangePolicy: ManualChangePolicy
     /// Set while a manual input-source change is being respected, for the menu.
@@ -96,6 +98,10 @@ final class AppState: ObservableObject {
             forKey: Self.switchOnModifierOnlyKeysDefaultsKey,
             default: false
         )
+        self.ignoreFunctionKeys = appSettingsStore.bool(
+            forKey: Self.ignoreFunctionKeysDefaultsKey,
+            default: true
+        )
         self.pauseUntil = appSettingsStore.date(forKey: Self.pauseUntilDefaultsKey)
         self.manualChangePolicy = appSettingsStore.string(forKey: Self.manualChangePolicyDefaultsKey)
             .flatMap(ManualChangePolicy.init(rawValue:)) ?? .default
@@ -108,6 +114,7 @@ final class AppState: ObservableObject {
         // Decided once per process: a grant made while running only applies
         // after a relaunch, so only a launch-time grant makes a partial open safe.
         hidKeyboardMonitor.allowsPartialOpen = permissionService.isGranted
+        hidKeyboardMonitor.ignoresFunctionKeys = ignoreFunctionKeys
 
         seedKnownDevicesFromMappings()
         refreshPauseStateIfNeeded()
@@ -368,6 +375,17 @@ final class AppState: ObservableObject {
         if enabled, isAutoSwitchActive {
             reevaluateActiveDevice()
         }
+    }
+
+    func setIgnoreFunctionKeys(_ enabled: Bool) {
+        guard ignoreFunctionKeys != enabled else {
+            return
+        }
+
+        ignoreFunctionKeys = enabled
+        appSettingsStore.set(enabled, forKey: Self.ignoreFunctionKeysDefaultsKey)
+        hidKeyboardMonitor.ignoresFunctionKeys = enabled
+        recordAction(enabled ? "F1\u{2013}F12 are now ignored." : "F1\u{2013}F12 now count as typing.")
     }
 
     func setManualChangePolicy(_ policy: ManualChangePolicy) {

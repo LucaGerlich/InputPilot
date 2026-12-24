@@ -37,7 +37,7 @@ The app is signed with a Developer ID certificate and notarized by Apple, so it 
 
 To tell your keyboards apart, InputPilot has to see that *a* key was pressed and on *which* device. macOS puts that behind the Input Monitoring permission.
 
-It never records what you type. The HID callback keeps exactly two things — the device that sent the event, and whether the key was a modifier. The key's usage code is read only to compute that second value and is then discarded: it is never stored, logged or transmitted, and no character or text is derived from it. Nothing you type is sent off your Mac: the only network traffic is Sparkle's update check (automatically once a day, or when you choose Check for Updates) and the download of any update you accept. Sparkle is the only third-party dependency.
+It never records what you type. The HID callback keeps exactly two things — the device that sent the event, and whether the key was a modifier. The key's usage code is read only to compute that second value and to skip F1–F12, and is then discarded: it is never stored, logged or transmitted, and no character or text is derived from it. Nothing you type is sent off your Mac: the only network traffic is Sparkle's update check (automatically once a day, or when you choose Check for Updates) and the download of any update you accept. Sparkle is the only third-party dependency.
 
 See [SECURITY.md](SECURITY.md) for the full privacy statement and how to report a vulnerability.
 
@@ -51,7 +51,7 @@ See [SECURITY.md](SECURITY.md) for the full privacy statement and how to report 
 - **Pause** — silence auto-switching for 15 minutes or an hour when it would get in the way.
 - **Conflict detection** — spots mappings that point at an input source you have since removed or disabled, and offers to fix them.
 - **Stable device identity** — keyboards are matched on vendor, product, transport and name, so unplugging and replugging (or moving to another USB port) keeps your mapping — and two USB keyboards of the same model, on different ports, each get their own.
-- **No flapping** — a 400 ms debounce and a 1.5 s cooldown stop rapid switching, and a lone modifier press (⇧, ⌘, ⌥ or ⌃ on its own) is ignored by default. Any other key — including the Tab in ⌘-Tab — counts as typing on that keyboard.
+- **No flapping** — a 400 ms debounce and a 1.5 s cooldown stop rapid switching, and a lone modifier press (⇧, ⌘, ⌥ or ⌃ on its own) is ignored by default. So are F1–F12, which on Apple keyboards include the brightness and volume keys. Any other key — including the Tab in ⌘-Tab — counts as typing on that keyboard.
 - **Debug log** — an in-app log window you can copy or export when reporting a bug. It contains device and status information only, never typed text.
 
 ## How it works
@@ -69,7 +69,7 @@ Auto-switching only runs when it is enabled and not paused.
 |---|---|
 | Needs Attention | Only shown when a mapping points at a removed or disabled source, with a fix action |
 | Keyboards | Per-keyboard input source, per-keyboard fallback, forget a keyboard |
-| Switching | Automatic switching on/off, Open at login, what happens when you change the source yourself, modifier-only switching |
+| Switching | Automatic switching on/off, Open at login, what happens when you change the source yourself, modifier-only switching, ignoring F1–F12 |
 | Fallbacks | The input source for every keyboard without one of its own |
 | Updates | Sparkle's automatic daily check on/off, and Check Now |
 | Status | Permission, keyboard detection, current keyboard and source, last action and error |
@@ -92,7 +92,7 @@ Auto-switching only runs when it is enabled and not paused.
 
 ## What it stores
 
-Settings live in `UserDefaults`: the auto-switch and modifier-only flags, the manual-change setting, the pause timestamp, the global fallback, your device mappings, whether the first run is finished, and a schema migration flag. Open at login is registered with macOS itself (System Settings → General → Login Items). The last switch and the debug log are in memory only and disappear when you quit. If stored mappings ever fail to decode, the raw data is preserved under a `.corrupted` key rather than being overwritten.
+Settings live in `UserDefaults`: the auto-switch, modifier-only and F-key flags, the manual-change setting, the pause timestamp, the global fallback, your device mappings, whether the first run is finished, and a schema migration flag. Open at login is registered with macOS itself (System Settings → General → Login Items). The last switch and the debug log are in memory only and disappear when you quit. If stored mappings ever fail to decode, the raw data is preserved under a `.corrupted` key rather than being overwritten.
 
 ## Requirements
 

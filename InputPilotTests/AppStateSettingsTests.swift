@@ -35,6 +35,20 @@ struct AppStateSettingsTests {
     }
 
     @Test
+    func functionKeysAreIgnoredByDefaultAndTheChoiceSurvivesARelaunch() {
+        let appState = rig.launch()
+        #expect(appState.ignoreFunctionKeys)
+        #expect(rig.monitor.ignoresFunctionKeys)
+
+        appState.setIgnoreFunctionKeys(false)
+        #expect(!rig.monitor.ignoresFunctionKeys)
+
+        rig.monitor.ignoresFunctionKeys = true
+        #expect(!rig.launch().ignoreFunctionKeys)
+        #expect(!rig.monitor.ignoresFunctionKeys)
+    }
+
+    @Test
     func aPauseEndsByItself() async {
         let clock = ImmediateClock()
         let appState = rig.launch(clock: clock)

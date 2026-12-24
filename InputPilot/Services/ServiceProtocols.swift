@@ -15,6 +15,7 @@ protocol HIDKeyboardMonitoring: AnyObject {
     /// Keyboards currently attached, as the running monitor sees them.
     func connectedDevices() -> [ActiveKeyboardDevice]
     var allowsPartialOpen: Bool { get set }
+    var ignoresFunctionKeys: Bool { get set }
     var isRunning: Bool { get }
     var lastStartErrorMessage: String? { get }
 }
