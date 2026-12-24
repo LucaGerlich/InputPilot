@@ -65,7 +65,7 @@ struct DebugLogView: View {
             .listStyle(.inset)
         }
         .padding()
-        .frame(minWidth: 760, minHeight: 460)
+        .frame(minWidth: 480, minHeight: 460)
     }
 
     private func levelColor(_ level: DebugLogLevel) -> Color {

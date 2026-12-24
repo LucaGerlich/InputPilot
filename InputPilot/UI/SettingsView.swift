@@ -3,9 +3,6 @@ import SwiftUI
 struct SettingsView: View {
     let updaterService: UpdaterService
 
-    private let notMappedTag = "__NOT_MAPPED__"
-    private let noFallbackTag = "__NO_FALLBACK__"
-
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var loginItem: LoginItemController
     @State private var checksForUpdatesAutomatically = true
@@ -30,6 +27,10 @@ struct SettingsView: View {
             appState.refreshInputSourcesNow()
             loginItem.refresh()
             checksForUpdatesAutomatically = updaterService.automaticallyChecksForUpdates
+        }
+        // Back from System Settings, where a login item is approved.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem.refresh()
         }
         .onChange(of: checksForUpdatesAutomatically) { newValue in
             updaterService.automaticallyChecksForUpdates = newValue
@@ -56,6 +57,7 @@ struct SettingsView: View {
                     Button("Choose Another Input Source") {
                         appState.openMappingFix(for: conflict.deviceKey)
                     }
+                    .accessibilityLabel("Choose another input source for \(appState.deviceTitle(for: conflict.deviceKey))")
                 }
                 .padding(.vertical, 2)
             }
@@ -75,7 +77,7 @@ struct SettingsView: View {
         } header: {
             Text("Keyboards")
         } footer: {
-            if appState.knownDeviceKeys.count < 2 {
+            if appState.knownDeviceKeys.count == 1 {
                 Text("InputPilot switches when you move between keyboards. Give this one an input source now; the next keyboard you type on appears here too.")
             }
         }
@@ -95,6 +97,14 @@ struct SettingsView: View {
                 Text(reason)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if appState.isAutoSwitchPaused, let pauseUntil = appState.pauseUntil {
+                LabeledContent(appState.pausedUntilText(pauseUntil)) {
+                    Button("Resume") {
+                        appState.resume()
+                    }
+                }
             }
 
             Toggle(
@@ -152,15 +162,12 @@ struct SettingsView: View {
                 Text("No selectable input sources available.")
                     .foregroundStyle(.secondary)
             } else {
-                Picker("Every other keyboard", selection: globalFallbackSelectionBinding) {
-                    Text("No fallback")
-                        .tag(noFallbackTag)
-
-                    ForEach(appState.selectableInputSources) { inputSource in
-                        Text(inputSource.name)
-                            .tag(inputSource.id)
-                    }
-                }
+                inputSourcePicker(
+                    "Every other keyboard",
+                    none: "No fallback",
+                    selected: appState.globalFallbackInputSourceId,
+                    onSelect: appState.setGlobalFallbackInputSourceId
+                )
 
                 Button("Use Current Input Source for Every Other Keyboard") {
                     appState.useCurrentInputSourceAsGlobalFallback()
@@ -202,7 +209,7 @@ struct SettingsView: View {
                 }
             }
 
-            if let hint = appState.keyboardMonitorHint {
+            if let hint = appState.keyboardMonitorHint, hint != appState.lastAutoSwitchError {
                 Text(hint)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -234,7 +241,6 @@ struct SettingsView: View {
                 if appState.conflictFixTargetDeviceKey == deviceKey {
                     Text("Needs a new input source")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.orange)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
                         .background(.orange.opacity(0.15), in: Capsule())
@@ -249,26 +255,20 @@ struct SettingsView: View {
                 Text("No selectable input sources available.")
                     .foregroundStyle(.secondary)
             } else {
-                Picker("Input source", selection: mappingSelectionBinding(for: deviceKey)) {
-                    Text("Not mapped")
-                        .tag(notMappedTag)
-
-                    ForEach(appState.selectableInputSources) { inputSource in
-                        Text(inputSource.name)
-                            .tag(inputSource.id)
-                    }
-                }
+                inputSourcePicker(
+                    "Input source",
+                    none: "Not mapped",
+                    selected: appState.mappedInputSourceId(for: deviceKey),
+                    onSelect: { appState.setMapping(for: deviceKey, inputSourceId: $0) }
+                )
                 .accessibilityLabel("Input source for \(title)")
 
-                Picker("Fallback", selection: perDeviceFallbackSelectionBinding(for: deviceKey)) {
-                    Text("No fallback")
-                        .tag(noFallbackTag)
-
-                    ForEach(appState.selectableInputSources) { inputSource in
-                        Text(inputSource.name)
-                            .tag(inputSource.id)
-                    }
-                }
+                inputSourcePicker(
+                    "Fallback",
+                    none: "No fallback",
+                    selected: appState.perDeviceFallbackInputSourceId(for: deviceKey),
+                    onSelect: { appState.setPerDeviceFallback(for: deviceKey, inputSourceId: $0) }
+                )
                 .accessibilityLabel("Fallback input source for \(title)")
             }
 
@@ -280,14 +280,37 @@ struct SettingsView: View {
         .padding(.vertical, 4)
     }
 
-    // ponytail: status lines arrive pre-composed from AppState; show as secondary rows.
+    /// A stored source that was removed or disabled stays visible. Shown as
+    /// "none", it would look as if it had never been set.
+    private func inputSourcePicker(
+        _ title: String,
+        none: String,
+        selected: String?,
+        onSelect: @escaping (String?) -> Void
+    ) -> some View {
+        Picker(title, selection: Binding(get: { selected }, set: onSelect)) {
+            Text(none)
+                .tag(String?.none)
+
+            if let selected, !appState.selectableInputSources.contains(where: { $0.id == selected }) {
+                Text("\(appState.inputSourceName(for: selected)) (unavailable)")
+                    .tag(String?.some(selected))
+            }
+
+            ForEach(appState.selectableInputSources) { inputSource in
+                Text(inputSource.name)
+                    .tag(String?.some(inputSource.id))
+            }
+        }
+    }
+
     private func statusRow(_ line: String) -> some View {
         Text(line)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    // MARK: - Bindings
+    // MARK: - Order
 
     private var orderedDeviceKeys: [KeyboardDeviceKey] {
         guard let fixTarget = appState.conflictFixTargetDeviceKey else {
@@ -300,57 +323,5 @@ struct SettingsView: View {
             keys.insert(fixTarget, at: 0)
         }
         return keys
-    }
-
-    private func mappingSelectionBinding(for deviceKey: KeyboardDeviceKey) -> Binding<String> {
-        Binding(
-            get: {
-                guard let mappedInputSourceId = appState.mappedInputSourceId(for: deviceKey),
-                      isSelectableInputSourceId(mappedInputSourceId) else {
-                    return notMappedTag
-                }
-
-                return mappedInputSourceId
-            },
-            set: { selection in
-                appState.setMapping(for: deviceKey, inputSourceId: selection == notMappedTag ? nil : selection)
-            }
-        )
-    }
-
-    private var globalFallbackSelectionBinding: Binding<String> {
-        Binding(
-            get: {
-                guard let globalFallbackInputSourceId = appState.globalFallbackInputSourceId,
-                      isSelectableInputSourceId(globalFallbackInputSourceId) else {
-                    return noFallbackTag
-                }
-
-                return globalFallbackInputSourceId
-            },
-            set: { selection in
-                appState.setGlobalFallbackInputSourceId(selection == noFallbackTag ? nil : selection)
-            }
-        )
-    }
-
-    private func perDeviceFallbackSelectionBinding(for deviceKey: KeyboardDeviceKey) -> Binding<String> {
-        Binding(
-            get: {
-                guard let perDeviceFallbackInputSourceId = appState.perDeviceFallbackInputSourceId(for: deviceKey),
-                      isSelectableInputSourceId(perDeviceFallbackInputSourceId) else {
-                    return noFallbackTag
-                }
-
-                return perDeviceFallbackInputSourceId
-            },
-            set: { selection in
-                appState.setPerDeviceFallback(for: deviceKey, inputSourceId: selection == noFallbackTag ? nil : selection)
-            }
-        )
-    }
-
-    private func isSelectableInputSourceId(_ inputSourceId: String) -> Bool {
-        appState.selectableInputSources.contains(where: { $0.id == inputSourceId })
     }
 }
